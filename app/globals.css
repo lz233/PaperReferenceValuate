@@ -1,0 +1,190 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  
+  /* Material Design 3 Theme Colors */
+  --color-md-primary: var(--md-primary);
+  --color-md-primary-variant: color-mix(in srgb, var(--md-primary) 90%, white 0%);
+  --color-md-on-primary: var(--md-on-primary);
+  --color-md-primary-container: var(--md-primary-container);
+  --color-md-on-primary-container: var(--md-on-primary-container);
+  
+  --color-md-secondary: var(--md-secondary);
+  --color-md-secondary-variant: color-mix(in srgb, var(--md-secondary) 90%, white 0%);
+  --color-md-on-secondary: var(--md-on-secondary);
+  --color-md-secondary-container: var(--md-secondary-container);
+  --color-md-on-secondary-container: var(--md-on-secondary-container);
+  
+  --color-md-tertiary: var(--md-tertiary);
+  --color-md-on-tertiary: var(--md-on-tertiary);
+  --color-md-tertiary-container: var(--md-tertiary-container);
+  --color-md-on-tertiary-container: var(--md-on-tertiary-container);
+  
+  --color-md-error: var(--md-error);
+  --color-md-on-error: var(--md-on-error);
+  --color-md-error-container: var(--md-error-container);
+  --color-md-on-error-container: var(--md-on-error-container);
+  
+  --color-md-surface: var(--md-surface);
+  --color-md-on-surface: var(--md-on-surface);
+  --color-md-surface-variant: var(--md-surface-variant);
+  --color-md-on-surface-variant: var(--md-on-surface-variant);
+  
+  --color-md-outline: var(--md-outline);
+  --color-md-outline-variant: var(--md-outline-variant);
+  
+  --color-md-inverse-surface: var(--md-inverse-surface);
+  --color-md-inverse-on-surface: var(--md-inverse-on-surface);
+  --color-md-inverse-primary: var(--md-inverse-primary);
+  
+  --color-md-surface-dim: var(--md-surface-dim);
+  --color-md-surface-bright: var(--md-surface-bright);
+  --color-md-surface-container-lowest: var(--md-surface-container-lowest);
+  --color-md-surface-container-low: var(--md-surface-container-low);
+  --color-md-surface-container: var(--md-surface-container);
+  --color-md-surface-container-high: var(--md-surface-container-high);
+  --color-md-surface-container-highest: var(--md-surface-container-highest);
+  
+  --color-md-scrim: var(--md-scrim);
+}
+
+:root {
+  --radius: 0.625rem;
+  
+  /* Material Design 3 Light Theme */
+  --md-primary: #78590C;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #FFDEA1;
+  --md-on-primary-container: #5C4300;
+  
+  --md-secondary: #6C5C3F;
+  --md-on-secondary: #FFFFFF;
+  --md-secondary-container: #F5E0BB;
+  --md-on-secondary-container: #53452A;
+  
+  --md-tertiary: #4B6546;
+  --md-on-tertiary: #FFFFFF;
+  --md-tertiary-container: #CDEBC3;
+  --md-on-tertiary-container: #344D30;
+  
+  --md-error: #BA1A1A;
+  --md-on-error: #FFFFFF;
+  --md-error-container: #FFDAD6;
+  --md-on-error-container: #93000A;
+  
+  --md-surface: #FFF8F2;
+  --md-on-surface: #1F1B13;
+  --md-surface-variant: #EDE1CF;
+  --md-on-surface-variant: #4D4639;
+  
+  --md-outline: #7F7667;
+  --md-outline-variant: #D1C5B4;
+  
+  --md-inverse-surface: #353027;
+  --md-inverse-on-surface: #FAEFE2;
+  --md-inverse-primary: #EAC16C;
+  
+  --md-surface-dim: #E2D9CC;
+  --md-surface-bright: #FFF8F2;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #FDF2E5;
+  --md-surface-container: #F7ECDF;
+  --md-surface-container-high: #F1E7D9;
+  --md-surface-container-highest: #EBE1D4;
+  
+  --md-scrim: #000000;
+}
+
+.dark {
+  /* Material Design 3 Dark Theme */
+  --md-primary: #EAC16C;
+  --md-on-primary: #402D00;
+  --md-primary-container: #5C4300;
+  --md-on-primary-container: #FFDEA1;
+  
+  --md-secondary: #D8C4A0;
+  --md-on-secondary: #3B2F15;
+  --md-secondary-container: #53452A;
+  --md-on-secondary-container: #F5E0BB;
+  
+  --md-tertiary: #B1CFA9;
+  --md-on-tertiary: #1E361B;
+  --md-tertiary-container: #344D30;
+  --md-on-tertiary-container: #CDEBC3;
+  
+  --md-error: #FFB4AB;
+  --md-on-error: #690005;
+  --md-error-container: #93000A;
+  --md-on-error-container: #FFDAD6;
+  
+  --md-surface: #17130B;
+  --md-on-surface: #EBE1D4;
+  --md-surface-variant: #4D4639;
+  --md-on-surface-variant: #D1C5B4;
+  
+  --md-outline: #998F80;
+  --md-outline-variant: #4D4639;
+  
+  --md-inverse-surface: #EBE1D4;
+  --md-inverse-on-surface: #353027;
+  --md-inverse-primary: #78590C;
+  
+  --md-surface-dim: #17130B;
+  --md-surface-bright: #3E382F;
+  --md-surface-container-lowest: #120E07;
+  --md-surface-container-low: #1F1B13;
+  --md-surface-container: #241F17;
+  --md-surface-container-high: #2E2921;
+  --md-surface-container-highest: #39342B;
+  
+  --md-scrim: #000000;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}

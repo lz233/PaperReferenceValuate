@@ -1,0 +1,73 @@
+"use client";
+
+import { Home, History, Settings, FlaskConical } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+
+const TABS = ["/home", "/history", "/settings", "/playground"] as const;
+const STORAGE_KEY = "sidebar-last-tab";
+type TabPath = (typeof TABS)[number];
+
+function isTabPath(path: string): path is TabPath {
+    return (TABS as readonly string[]).includes(path);
+}
+
+export function Sidebar() {
+    const pathname = usePathname();
+
+    const getSavedTab = (): TabPath => {
+        if (typeof window === "undefined") {
+            return "/home";
+        }
+
+        const saved = localStorage.getItem(STORAGE_KEY);
+        return saved && isTabPath(saved) ? saved : "/home";
+    };
+
+    useEffect(() => {
+        // 如果当前路径是三个 tab 之一，保存到 localStorage
+        if (isTabPath(pathname)) {
+            localStorage.setItem(STORAGE_KEY, pathname);
+        }
+    }, [pathname]);
+
+    // 判断当前应该高亮哪个 tab
+    const getActiveTab = () => {
+        if (isTabPath(pathname)) {
+            return pathname;
+        }
+        return getSavedTab();
+    };
+
+    const activeTab = getActiveTab();
+
+    return (
+        <aside className="w-16 bg-md-surface-container flex flex-col items-center py-6 gap-4">
+            <Link
+                href="/home"
+                className={`w-10 h-10 rounded-lg flex items-center justify-center hover:${activeTab === "/home" ? "bg-md-surface-container-highest" : "bg-md-surface-container-high"} transition-colors ${activeTab === "/home" ? "bg-md-surface-container-highest" : ""}`}
+            >
+                <Home className="w-5 h-5 text-md-on-surface" />
+            </Link>
+            <Link
+                href="/history"
+                className={`w-10 h-10 rounded-lg flex items-center justify-center hover:${activeTab === "/history" ? "bg-md-surface-container-highest" : "bg-md-surface-container-high"} transition-colors ${activeTab === "/history" ? "bg-md-surface-container-highest" : ""}`}
+            >
+                <History className="w-5 h-5 text-md-on-surface" />
+            </Link>
+            <Link
+                href="/playground"
+                className={`w-10 h-10 rounded-lg flex items-center justify-center hover:${activeTab === "/playground" ? "bg-md-surface-container-highest" : "bg-md-surface-container-high"} transition-colors ${activeTab === "/playground" ? "bg-md-surface-container-highest" : ""}`}
+            >
+                <FlaskConical className="w-5 h-5 text-md-on-surface" />
+            </Link>
+            <Link
+                href="/settings"
+                className={`w-10 h-10 rounded-lg flex items-center justify-center hover:${activeTab === "/settings" ? "bg-md-surface-container-highest" : "bg-md-surface-container-high"} transition-colors ${activeTab === "/settings" ? "bg-md-surface-container-highest" : ""}`}
+            >
+                <Settings className="w-5 h-5 text-md-on-surface" />
+            </Link>
+        </aside>
+    );
+}
