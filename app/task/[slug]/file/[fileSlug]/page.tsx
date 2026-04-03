@@ -6,7 +6,10 @@ import type { FileData, Task, ParsedReference } from '@/lib/model';
 import { ArrowLeft, CheckCircle, Download, FileText, Loader2, ScanSearch } from 'lucide-react';
 import { Button } from '@/components/button';
 import { Checkbox } from '@/components/checkbox';
+import { EditableStatusChip } from '@/components/editable-status-chip';
 import { MultiProgressBar } from '@/components/multi-progress-bar';
+import { SelectableStatusChip } from '@/components/selectable-status-chip';
+import { StatusChip } from '@/components/status-chip';
 import { useRouter } from 'next/navigation';
 import { formatFileSize } from '@/lib/utils';
 import { extractReferences, extractTextFromPDF, verifyReferencesInBackground } from '@/lib/pdfParser';
@@ -134,6 +137,15 @@ export default function FilePage({
         void updateFile(updated);
     };
 
+    const handleUpdateReference = (updatedRef: ParsedReference) => {
+        if (!file) return;
+        const newRefs = references.map(r => r.id === updatedRef.id ? updatedRef : r);
+        setReferences(newRefs);
+        const updatedFile: FileData = { ...file, references: newRefs };
+        setFile(updatedFile);
+        void updateFile(updatedFile);
+    };
+
     const getReferenceLink = (ref: ParsedReference): string | null => {
         if (ref.doi?.trim()) {
             return `https://doi.org/${ref.doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')}`;
@@ -251,16 +263,16 @@ export default function FilePage({
                         <div className="flex flex-col gap-1.5 mt-1 mb-2">
                             <div className="flex items-center justify-end text-xs text-md-on-surface-variant">
                                 <span>
-                                    {references.filter(r => r.existsOnWeb && r.isAcademicSource !== false).length} Valid •{' '}
-                                    {references.filter(r => r.existsOnWeb && r.isAcademicSource === false).length} Non-academic •{' '}
+                                    {references.filter(r => r.existsOnWeb && r.isAcademicSource === true).length} Valid •{' '}
+                                    {references.filter(r => r.existsOnWeb && r.isAcademicSource !== true).length} Non-academic •{' '}
                                     {references.filter(r => r.existsOnWeb === false).length} Not found
                                 </span>
                             </div>
                             <MultiProgressBar
                                 colors={['green', 'primary', 'red', 'gray']}
                                 counts={[
-                                    references.filter(r => r.existsOnWeb && r.isAcademicSource !== false).length,
-                                    references.filter(r => r.existsOnWeb && r.isAcademicSource === false).length,
+                                    references.filter(r => r.existsOnWeb && r.isAcademicSource === true).length,
+                                    references.filter(r => r.existsOnWeb && r.isAcademicSource !== true).length,
                                     references.filter(r => r.existsOnWeb === false).length,
                                     references.filter(r => r.existsOnWeb === undefined || r.existsOnWeb === null).length,
                                 ]}
@@ -283,20 +295,20 @@ export default function FilePage({
                         <div className="space-y-4">
                             <div className="flex flex-col gap-3 p-3 bg-md-surface-container-high rounded-lg">
                                 <Checkbox
-                                    label="Only show references not found on web"
+                                    label="Only show not found"
                                     checked={showNotFoundOnly}
                                     onChange={() => setShowNotFoundOnly(!showNotFoundOnly)}
                                 />
                                 <Checkbox
-                                    label="Only show non-academic references"
+                                    label="Only show non-academic"
                                     checked={showNonAcademicOnly}
                                     onChange={() => setShowNonAcademicOnly(!showNonAcademicOnly)}
                                 />
                             </div>
                             <div className="space-y-3">
                                 {references.filter(ref => {
-                                    if (showNotFoundOnly && ref.existsOnWeb !== false) return false;
-                                    if (showNonAcademicOnly && ref.isAcademicSource !== false) return false;
+                                if (showNotFoundOnly && ref.existsOnWeb !== false) return false;
+                                if (showNonAcademicOnly && ref.isAcademicSource === true) return false;
                                     return true;
                                 }).map((ref) => {
                                     const link = getReferenceLink(ref);
@@ -332,26 +344,52 @@ export default function FilePage({
                                             <p className="text-xs text-md-on-surface-variant ml-6 mt-1">Verifying...</p>
                                         )}
                                         {!isVerifying && ref.existsOnWeb !== undefined && ref.existsOnWeb !== null && (
-                                            <div className="ml-6 mt-1 space-y-0.5">
-                                                <p className={`text-xs ${ref.existsOnWeb ? 'text-md-tertiary' : 'text-md-error'}`}>
-                                                    {ref.existsOnWeb ? 'Exists on web' : 'Not found on web'}
-                                                </p>
-                                                {ref.sourceType && (
-                                                    <p className={`text-xs ${ref.isAcademicSource ? 'text-md-tertiary' : 'text-md-error font-medium'}`}>
-                                                        {ref.isAcademicSource ? `Academic source: ${ref.sourceType}` : `⚠ Non-academic source: ${ref.sourceType}`}
-                                                    </p>
+                                            <div className="ml-6 mt-2 flex flex-wrap gap-2">
+                                                <SelectableStatusChip 
+                                                    value={ref.existsOnWeb === true}
+                                                    options={[
+                                                        { label: 'Exists on web', value: true, color: 'success' },
+                                                        { label: 'Not found on web', value: false, color: 'error' }
+                                                    ]}
+                                                    onChange={(newVal) => handleUpdateReference({ ...ref, existsOnWeb: newVal })}
+                                                />
+                                                {ref.existsOnWeb && (
+                                                    <>
+                                                        <SelectableStatusChip 
+                                                            value={ref.isAcademicSource === true}
+                                                            options={[
+                                                                { label: 'Academic', value: true, color: 'success' },
+                                                                { label: 'Non-academic', value: false, color: 'warning' }
+                                                            ]}
+                                                            onChange={(newVal) => handleUpdateReference({ ...ref, isAcademicSource: newVal })}
+                                                        />
+                                                        {ref.sourceType && (
+                                                            <EditableStatusChip
+                                                                value={ref.sourceType}
+                                                                color={ref.isAcademicSource === true ? 'success' : 'warning'}
+                                                                onChange={(newVal) => handleUpdateReference({ ...ref, sourceType: newVal })}
+                                                            />
+                                                        )}
+                                                    </>
                                                 )}
                                             </div>
                                         )}
                                         {ref.existenceNote && (
-                                            <p className="text-xs text-md-on-surface-variant break-all ml-6 mt-0.5">{ref.existenceNote}</p>
+                                            <div className="ml-6 mt-2 mb-1">
+                                                <EditableStatusChip
+                                                    value={ref.existenceNote}
+                                                    color="gray"
+                                                    allowWrap={true}
+                                                    onChange={(newVal) => handleUpdateReference({ ...ref, existenceNote: newVal })}
+                                                />
+                                            </div>
                                         )}
                                     </div>
                                 );
                             })}
                             {references.filter(ref => {
                                 if (showNotFoundOnly && ref.existsOnWeb !== false) return false;
-                                if (showNonAcademicOnly && ref.isAcademicSource !== false) return false;
+                                if (showNonAcademicOnly && ref.isAcademicSource === true) return false;
                                 return true;
                             }).length === 0 && (
                                 <p className="text-sm text-md-on-surface-variant text-center py-4">

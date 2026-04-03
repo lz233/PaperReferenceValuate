@@ -4,14 +4,16 @@ import type { LlmSettings } from './model';
 // ── LLM ──────────────────────────────────────────────────────────────────────
 
 export const DEFAULT_LLM_SETTINGS: LlmSettings = {
-    baseURL: 'http://localhost:11434/',
+    baseURL: 'https://ollama.com/',
     apiKey: 'ollama',
-    model: 'ministral-3:8b',
+    extractModel: 'qwen3.5:397b-cloud',
+    analyzeModel: 'qwen3.5:397b-cloud',
 };
 
 const LLM_BASE_URL_KEY = 'llm-base-url';
 const LLM_API_KEY_KEY = 'llm-api-key';
-const LLM_MODEL_KEY = 'llm-model';
+const LLM_EXTRACT_MODEL_KEY = 'llm-extract-model';
+const LLM_ANALYZE_MODEL_KEY = 'llm-analyze-model';
 
 export function getLlmSettings(): LlmSettings {
     if (typeof window === 'undefined') {
@@ -20,22 +22,25 @@ export function getLlmSettings(): LlmSettings {
 
     const baseURL = localStorage.getItem(LLM_BASE_URL_KEY)?.trim() || DEFAULT_LLM_SETTINGS.baseURL;
     const apiKey = localStorage.getItem(LLM_API_KEY_KEY)?.trim() || DEFAULT_LLM_SETTINGS.apiKey;
-    const model = localStorage.getItem(LLM_MODEL_KEY)?.trim() || DEFAULT_LLM_SETTINGS.model;
+    const extractModel = localStorage.getItem(LLM_EXTRACT_MODEL_KEY)?.trim() || DEFAULT_LLM_SETTINGS.extractModel;
+    const analyzeModel = localStorage.getItem(LLM_ANALYZE_MODEL_KEY)?.trim() || DEFAULT_LLM_SETTINGS.analyzeModel;
 
-    return { baseURL, apiKey, model };
+    return { baseURL, apiKey, extractModel, analyzeModel };
 }
 
 export function saveLlmSettings(settings: LlmSettings): LlmSettings {
     const normalized: LlmSettings = {
         baseURL: settings.baseURL.trim() || DEFAULT_LLM_SETTINGS.baseURL,
         apiKey: settings.apiKey.trim() || DEFAULT_LLM_SETTINGS.apiKey,
-        model: settings.model.trim() || DEFAULT_LLM_SETTINGS.model,
+        extractModel: settings.extractModel.trim() || DEFAULT_LLM_SETTINGS.extractModel,
+        analyzeModel: settings.analyzeModel.trim() || DEFAULT_LLM_SETTINGS.analyzeModel,
     };
 
     if (typeof window !== 'undefined') {
         localStorage.setItem(LLM_BASE_URL_KEY, normalized.baseURL);
         localStorage.setItem(LLM_API_KEY_KEY, normalized.apiKey);
-        localStorage.setItem(LLM_MODEL_KEY, normalized.model);
+        localStorage.setItem(LLM_EXTRACT_MODEL_KEY, normalized.extractModel);
+        localStorage.setItem(LLM_ANALYZE_MODEL_KEY, normalized.analyzeModel);
     }
 
     return normalized;
@@ -71,5 +76,20 @@ export function getDebugMode(): boolean {
 export function setDebugMode(value: boolean): void {
     if (typeof window !== 'undefined') {
         localStorage.setItem(DEBUG_KEY, String(value));
+    }
+}
+
+const CONCURRENCY_KEY = 'verify-concurrency';
+
+export function getVerifyConcurrency(): number {
+    if (typeof window === 'undefined') return 3;
+    const val = localStorage.getItem(CONCURRENCY_KEY);
+    const parsed = parseInt(val || '3', 10);
+    return isNaN(parsed) || parsed < 1 ? 3 : parsed;
+}
+
+export function setVerifyConcurrency(value: number): void {
+    if (typeof window !== 'undefined') {
+        localStorage.setItem(CONCURRENCY_KEY, String(value));
     }
 }

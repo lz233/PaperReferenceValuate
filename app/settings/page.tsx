@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY } from '@/lib/settings';
+import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY, getVerifyConcurrency, setVerifyConcurrency } from '@/lib/settings';
 import type { LlmSettings } from '@/lib/model';
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<LlmSettings>(() => getLlmSettings());
   const [debug, setDebug] = useState(() => getDebugMode());
+  const [concurrency, setConcurrency] = useState(() => getVerifyConcurrency());
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [jinaKey, setJinaKey] = useState(() => getJinaApiKey());
@@ -17,6 +18,14 @@ export default function SettingsPage() {
     const next = !debug;
     setDebug(next);
     setDebugMode(next);
+  };
+
+  const handleConcurrencyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let val = parseInt(e.target.value, 10);
+    if (isNaN(val) || val < 1) val = 1;
+    if (val > 20) val = 20;
+    setConcurrency(val);
+    setVerifyConcurrency(val);
   };
 
   const handleChange = (field: keyof LlmSettings, value: string) => {
@@ -64,6 +73,23 @@ export default function SettingsPage() {
             />
           </button>
         </div>
+
+        <hr className="border-md-outline-variant/30" />
+
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">Verification Concurrency</p>
+            <p className="text-xs text-md-on-surface-variant">Number of references to verify simultaneously via web requests or DOI lookup.</p>
+          </div>
+          <input
+            type="number"
+            min="1"
+            max="20"
+            value={concurrency}
+            onChange={handleConcurrencyChange}
+            className="w-20 rounded-lg border border-md-outline-variant bg-md-surface px-3 py-1.5 text-sm text-center text-md-on-surface focus:outline-none focus:border-md-primary"
+          />
+        </div>
       </div>
 
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl">
@@ -96,12 +122,23 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-sm text-md-on-surface-variant">Default Model</label>
+            <label className="text-sm text-md-on-surface-variant">Extraction Model (Used for parsing PDF structure)</label>
             <input
               type="text"
-              value={settings.model}
-              onChange={(e) => handleChange('model', e.target.value)}
-              placeholder={DEFAULT_LLM_SETTINGS.model}
+              value={settings.extractModel}
+              onChange={(e) => handleChange('extractModel', e.target.value)}
+              placeholder={DEFAULT_LLM_SETTINGS.extractModel}
+              className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-sm text-md-on-surface-variant">Analysis Model (Used for reference existence verification)</label>
+            <input
+              type="text"
+              value={settings.analyzeModel}
+              onChange={(e) => handleChange('analyzeModel', e.target.value)}
+              placeholder={DEFAULT_LLM_SETTINGS.analyzeModel}
               className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
             />
           </div>

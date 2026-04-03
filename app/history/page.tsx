@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getAllTasks, deleteTask } from '@/lib/storage';
+import { getTaskFiles, getAllTasks, deleteTask } from '@/lib/storage';
 import type { Task } from '@/lib/model';
 import { FolderOpen, FileText, Calendar, Trash2, CheckCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -9,9 +9,13 @@ import { Button } from '@/components/button';
 import { Checkbox } from '@/components/checkbox';
 import { formatDate } from '@/lib/utils';
 
+interface HistoryTask extends Task {
+  hasFailures?: boolean;
+}
+
 export default function HistoryPage() {
   const router = useRouter();
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<HistoryTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [managing, setManaging] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -26,7 +30,18 @@ export default function HistoryPage() {
       const allTasks = await getAllTasks();
       // 按创建时间倒序排列（最新的在前）
       const sortedTasks = allTasks.sort((a, b) => b.createdAt - a.createdAt);
-      setTasks(sortedTasks);
+
+      const augmentedTasks = await Promise.all(
+          sortedTasks.map(async (task) => {
+              const files = await getTaskFiles(task.id);
+              return {
+                  ...task,
+                  hasFailures: files.some(f => f.analysisStatus === 'failed')
+              };
+          })
+      );
+
+      setTasks(augmentedTasks);
     } catch (error) {
       console.error('Error loading tasks:', error);
     } finally {
@@ -176,10 +191,14 @@ export default function HistoryPage() {
                 </div>
                 <div className="flex items-center gap-2 ml-4 shrink-0">
                   <div>
-                    {task.analyzed ? (
+                    {task.analyzed && !task.hasFailures ? (
                       <span className="flex items-center gap-1 text-xs font-medium text-md-tertiary">
                         <CheckCircle className="w-3.5 h-3.5" />
                         Analyzed
+                      </span>
+                    ) : task.analyzed && task.hasFailures ? (
+                      <span className="text-xs text-md-on-surface-variant opacity-80">
+                        Not fully analyzed
                       </span>
                     ) : (
                       <span className="text-xs text-md-on-surface-variant opacity-50">

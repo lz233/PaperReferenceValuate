@@ -1,15 +1,18 @@
-import { Output, stepCountIs } from 'ai';
 import { z } from 'zod/v4';
+import { toJSONSchema } from 'zod/v4/core';
+import type { Message } from 'ollama/browser';
+import { extractText } from 'unpdf';
+import { PDFDocument } from 'pdf-lib';
+import type { PDFPage } from 'pdf-lib';
 import type { ParsedReference } from './model';
-import { getDebugMode, getLlmSettings } from './settings';
-import { createOllamaClient, DOIMetadataTool, jinaWebFetchTool, jinaWebSearchTool, webFetchTool } from './llm';
-import { generateText, ollama, OllamaChatProviderOptions } from 'ai-sdk-ollama';
+import { getDebugMode, getLlmSettings, getVerifyConcurrency } from './settings';
+import { createOllamaClient, dispatchToolCall, executeDOIMetadata, executeWebFetch, webFetchToolSchema, webSearchToolSchema } from './llm';
 
 const ReferenceSchema = z.array(
     z.object({
         id: z.number().describe('Sequential reference number'),
         authors: z.string().describe('Author names as they appear in the reference'),
-        year: z.number().optional().describe('Publication year, or null if not found'),
+        year: z.string().optional().describe('Publication year, or null if not found'),
         title: z.string().describe('Title of the referenced work'),
         journal: z.string().optional().describe('Journal, conference, or publisher name; empty string if not applicable'),
         doi: z.string().optional().describe('DOI if present, otherwise empty string.'),
@@ -31,11 +34,13 @@ async function formatReferenceExistenceFromEvidence(
     selectedModel: string,
     ollamaClient: ReturnType<typeof createOllamaClient>
 ): Promise<z.infer<typeof ReferenceExistenceSchema>> {
-    const { output } = await generateText({
-        model: ollamaClient(selectedModel),
-        output: Output.object({ schema: ReferenceExistenceSchema }),
-        stopWhen: stepCountIs(5),
-        system: `You are an information formatter. Convert provided evidence into the target structured output.
+    const response = await ollamaClient.chat({
+        model: selectedModel,
+        format: toJSONSchema(ReferenceExistenceSchema),
+        messages: [
+            {
+                role: 'system',
+                content: `You are an information formatter. Convert provided evidence into the target structured output.
 
 Rules:
 1. Set existsOnWeb=true ONLY when evidence clearly confirms the SPECIFIC paper cited (matching title/authors). Do NOT set to true if the found page is a completely different paper.
@@ -46,7 +51,10 @@ Rules:
 6. Set isAcademicSource=true if the reference comes from a peer-reviewed journal, academic conference, university press, preprint server (arXiv, bioRxiv, etc.), thesis/dissertation, or technical report from a research institution. Set isAcademicSource=false if it comes from a blog, news outlet, Wikipedia, social media, personal website, or other non-academic source.
 7. sourceType should classify the source into one of: "peer-reviewed journal", "conference proceedings", "preprint (arXiv)", "book/monograph", "thesis/dissertation", "technical report", "blog post", "news article", "Wikipedia", "unknown". Use the most specific applicable category.
 8. Only format; do not call tools.`,
-        prompt: `Verification evidence (from stage 1):
+            },
+            {
+                role: 'user',
+                content: `Verification evidence (from stage 1):
 ${evidenceText || 'No tool evidence available.'}
 
 Paper metadata:
@@ -57,9 +65,12 @@ Journal: ${reference.journal}
 DOI: ${reference.doi}
 arXiv: ${reference.arxiv}
 URL: ${reference.url}`,
+            },
+        ],
     });
 
-    return output!;
+    const parsed = JSON.parse(response.message.content);
+    return ReferenceExistenceSchema.parse(parsed);
 }
 
 function extractReferencesSection(text: string): string {
@@ -74,12 +85,10 @@ function extractReferencesSection(text: string): string {
         'reference list',
     ];
 
-    // 优先匹配 Markdown 标题形式或新行开头的 references
     const headingPattern = new RegExp(`(?:^|\\n)#*\\s*\\b(${markers.join('|')})\\b`, 'i');
     let match = headingPattern.exec(lower);
 
     if (!match) {
-        // 退回到使用单词匹配，避免匹配"preferences"等
         const fallbackPattern = new RegExp(`\\b(${markers.join('|')})\\b`, 'i');
         match = fallbackPattern.exec(lower);
     }
@@ -89,9 +98,8 @@ function extractReferencesSection(text: string): string {
     }
 
     let refText = normalized.slice(match.index);
-    let refTextLower = refText.toLowerCase();
+    const refTextLower = refText.toLowerCase();
 
-    // 匹配 appendix 的标识来截断（考虑到 reference 后面还会有 appendix）
     const appendixMarkers = [
         'appendix',
         'appendices',
@@ -100,12 +108,10 @@ function extractReferencesSection(text: string): string {
         'supplementary information'
     ];
 
-    // 优先寻找 Markdown 标题形式的 appendix
     const appendixPattern = new RegExp(`\\n#+\\s*\\b(${appendixMarkers.join('|')})\\b`, 'i');
     let appendixMatch = appendixPattern.exec(refTextLower);
 
     if (!appendixMatch) {
-        // 退回到新行开头的 appendix 单词匹配
         const fallbackAppendixPattern = new RegExp(`\\n\\s*\\b(${appendixMarkers.join('|')})\\b`, 'i');
         appendixMatch = fallbackAppendixPattern.exec(refTextLower);
     }
@@ -126,26 +132,24 @@ export async function extractReferences(
 ): Promise<ParsedReference[]> {
     const llmSettings = getLlmSettings();
     const ollama = createOllamaClient(llmSettings);
-    const selectedModel = model?.trim() || llmSettings.model;
+    const selectedModel = model?.trim() || llmSettings.extractModel;
     const referencesText = extractReferencesSection(text);
     console.log('Extracted References Section Text: \n', referencesText);
 
-    const { output } = await generateText({
-        model: ollama(selectedModel),
-        output: Output.object({ schema: ReferenceSchema }),
-        providerOptions: {
-            ollama: {
-                structuredOutputs: true,
-            } as OllamaChatProviderOptions,
-        },
-        stopWhen: stepCountIs(5),
-        system: `You are a precise academic reference parser. Extract every reference entry from the "References" or "Bibliography" section of the following academic paper text.
+    const response = await ollama.chat({
+        model: selectedModel,
+        format: toJSONSchema(ReferenceSchema),
+        think: 'low',
+        messages: [
+            {
+                role: 'system',
+                content: `You are a precise academic reference parser. Extract every reference entry from the "References" or "Bibliography" section of the following academic paper text.
         
         You should fllow these rules:
         Return only the structured list, do not contain any other text, do not invent entries that are not present in the text.
         Note the quotation marks, the entire title should not be enclosed in quotation marks.
         Note that the year should not be listed together with authors.
-        If this article does not contain any citations, please return an empty text, do not fabricate citations.
+        If this article does not contain any citations, please return an empty array, like [], do not fabricate citations.
         
         For each reference, extract:
         - id: sequential integer starting from 1
@@ -156,11 +160,18 @@ export async function extractReferences(
         - doi: the DOI if present, do not include http or https links, just the DOI itself (empty string if not available). CRITICAL: If a URL contains a DOI (e.g., https://dl.acm.org/doi/10.1145/3428361.3428409), you MUST extract the DOI part (e.g., 10.1145/3428361.3428409) and put it in this doi field. If the DOI contains "arXiv", put it in the arxiv field instead and leave this empty.
         - url: the URL if present, otherwise empty string, do not include DOI links in the URL field, only include if there is an explicit URL in the reference text (empty string if not available)
         - arxiv: the arXiv ID if present, do not include http or https links, just the ID itself (e.g., "2103.00020"). If a suspected DOI contains "arXiv", put it here. (empty string if not available)`,
-        prompt: `${referencesText}`,
+            },
+            {
+                role: 'user',
+                content: referencesText,
+            },
+        ],
     });
 
-    return output!.map((ref: any, i: number) => {
-        // If the doi contains "arXiv", put it in the arxiv field instead and leave this empty.
+    const output = ReferenceSchema.parse(JSON.parse(response.message.content));
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return output.map((ref: any, i: number) => {
         let cleanDoi = (ref.doi ?? '').replace(/\s+/g, '');
         let cleanArxiv = (ref.arxiv ?? '').replace(/\s+/g, '');
 
@@ -171,12 +182,10 @@ export async function extractReferences(
             cleanDoi = '';
         }
 
-        // Remove the prefix from arxiv
         if (cleanArxiv) {
-            cleanArxiv = cleanArxiv.replace(/^(?:https?:\/\/)?(?:arxiv\.org\/(?:abs|pdf)\/|arxiv[:\/]?)(.*?)(?:\.pdf)?$/i, '$1');
+            cleanArxiv = cleanArxiv.replace(/^(?:https?:\/\/)?(?:arxiv\.org\/(?:abs|pdf)\/|arxiv[:\\/]?)(.*?)(?:\.pdf)?$/i, '$1');
         }
 
-        // If the doi or arxiv is present, add the corresponding prefix to the url
         let cleanUrl = (ref.url ?? '').replace(/\s+/g, '');
         if (cleanDoi) {
             cleanUrl = `https://doi.org/${cleanDoi.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')}`;
@@ -197,6 +206,7 @@ export async function extractReferences(
     });
 }
 
+
 export async function verifyReferenceExistenceByWebFetch(
     reference: ParsedReference,
     model?: string
@@ -206,28 +216,23 @@ export async function verifyReferenceExistenceByWebFetch(
     }
     const llmSettings = getLlmSettings();
     const ollamaClient = createOllamaClient(llmSettings);
-    const selectedModel = model?.trim() || llmSettings.model;
+    const selectedModel = model?.trim() || llmSettings.analyzeModel;
 
     try {
-        const { text: fetchedEvidence } = await generateText({
-            model: ollamaClient(selectedModel),
-            tools: {
-                //webSearch: ollamaClient.tools.webSearch(),
-                webFetch: jinaWebFetchTool,
-            },
-            activeTools: ['webFetch'],
-            toolChoice: 'required',
-            stopWhen: stepCountIs(10),
-            system: `You are a paper existence verifier. In this step, you must call the webFetch tool first, then make a preliminary existence judgment strictly from the tool result.
+        const toolResult = await executeWebFetch(reference.url);
+
+        const messages: Message[] = [
+            {
+                role: 'system',
+                content: `You are a paper existence verifier. In this step, you must make a preliminary existence judgment strictly from the tool result provided.
 
 MANDATORY RULES — you must follow all of them without exception:
-1. You MUST call the webFetch tool at least once.
-2. You MUST decide whether the SPECIFIC reference likely exists based only on webFetch output. If the output describes a completely different paper, your verdict must be NOT_FOUND.
-3. You MUST also judge whether the source is a serious academic venue (peer-reviewed journal, conference, preprint server, university press, etc.) or a non-academic source (blog, news, Wikipedia, personal website, etc.).
-4. Include: (a) a one-line preliminary existence verdict, (b) concise supporting evidence, and (c) an academic source verdict.
-5. Title matching can be flexible: if the title on the fetched page differs from the reference title due to translation between languages (e.g., Chinese to English or vice versa), abbreviations, subtitle variations, or formatting, it MUST still be considered a valid match (FOUND). Do not reject for translation differences.
-6. Do not output JSON in this step; natural language is fine.
-7. If tool output is error/empty/unrelated, or describes a completely different paper, your preliminary verdict must be NOT_FOUND and academic verdict UNKNOWN.
+1. You MUST decide whether the SPECIFIC reference likely exists based only on webFetch output. If the output describes a completely different paper, your verdict must be NOT_FOUND.
+2. You MUST also judge whether the source is a serious academic venue (peer-reviewed journal, conference, preprint server, university press, etc.) or a non-academic source (blog, news, Wikipedia, personal website, etc.).
+3. Include: (a) a one-line preliminary existence verdict, (b) concise supporting evidence, and (c) an academic source verdict.
+4. Title matching can be flexible: if the title on the fetched page differs from the reference title due to translation between languages (e.g., Chinese to English or vice versa), abbreviations, subtitle variations, or formatting, it MUST still be considered a valid match (FOUND). Do not reject for translation differences.
+5. Do not output JSON in this step; natural language is fine.
+6. If tool output is error/empty/unrelated, or describes a completely different paper, your preliminary verdict must be NOT_FOUND and academic verdict UNKNOWN.
 
 Return plain text in this style:
 PreliminaryVerdict: FOUND or NOT_FOUND
@@ -235,7 +240,10 @@ Evidence: <one concise sentence grounded in tool output>
 MatchedFields: <what matched, e.g. title/authors/doi/journal, or none>
 AcademicSource: ACADEMIC or NON_ACADEMIC or UNKNOWN
 SourceType: <e.g. peer-reviewed journal, conference proceedings, preprint, blog post, news article, Wikipedia, unknown>`,
-            prompt: `Call webFetch on the URL below, then judge whether the reference exists from tool output. You MUST return the result in the designed format.
+            },
+            {
+                role: 'user',
+                content: `Call webFetch on the URL below, then judge whether the reference exists from tool output. You MUST return the result in the designed format.
 
 URL to fetch: ${reference.url}
 
@@ -244,13 +252,24 @@ Title: ${reference.title}
 Authors: ${reference.authors}
 Year: ${reference.year ?? ''}
 Journal: ${reference.journal}`,
-        });
+            },
+            {
+                role: 'assistant',
+                content: '',
+                tool_calls: [{ function: { name: 'webFetch', arguments: { url: reference.url } } }]
+            },
+            {
+                role: 'tool',
+                tool_name: 'webFetch',
+                content: toolResult
+            }
+        ];
+
+        const finalResponse = await ollamaClient.chat({ model: selectedModel, messages });
+        const fetchedEvidence = finalResponse.message.content;
 
         const existence = await formatReferenceExistenceFromEvidence(
-            reference,
-            fetchedEvidence,
-            selectedModel,
-            ollamaClient
+            reference, fetchedEvidence, selectedModel, ollamaClient
         );
         return {
             ...reference,
@@ -260,13 +279,7 @@ Journal: ${reference.journal}`,
             sourceType: existence.sourceType,
         };
     } catch {
-        return {
-            ...reference,
-            existsOnWeb: null,
-            existenceNote: '',
-            isAcademicSource: null,
-            sourceType: '',
-        };
+        return { ...reference, existsOnWeb: null, existenceNote: '', isAcademicSource: null, sourceType: '' };
     }
 }
 
@@ -280,27 +293,23 @@ export async function verifyReferenceExistenceByDoi(
 
     const llmSettings = getLlmSettings();
     const ollamaClient = createOllamaClient(llmSettings);
-    const selectedModel = model?.trim() || llmSettings.model;
+    const selectedModel = model?.trim() || llmSettings.analyzeModel;
 
     try {
-        const { text: fetchedEvidence } = await generateText({
-            model: ollamaClient(selectedModel),
-            tools: {
-                DOIMetadata: DOIMetadataTool,
-            },
-            activeTools: ['DOIMetadata'],
-            toolChoice: 'required',
-            stopWhen: stepCountIs(10),
-            system: `You are a paper existence verifier. In this step, you must call the DOIMetadata tool first, then make a preliminary existence judgment strictly from the tool result.
+        const toolResult = await executeDOIMetadata(reference.doi);
+        
+        const messages: Message[] = [
+            {
+                role: 'system',
+                content: `You are a paper existence verifier. In this step, you must make a preliminary existence judgment strictly from the provided DOIMetadata tool result.
 
 MANDATORY RULES — you must follow all of them without exception:
-1. You MUST call the DOIMetadata tool at least once.
-2. You MUST decide whether the SPECIFIC reference likely exists based only on DOIMetadata output. If the output describes a completely different paper, your verdict must be NOT_FOUND.
-3. You MUST also judge whether the source is a serious academic venue (peer-reviewed journal, conference, preprint server, university press, etc.) or a non-academic source (blog, news, Wikipedia, personal website, etc.).
-4. Include: (a) a one-line preliminary existence verdict, (b) concise supporting metadata evidence, and (c) an academic source verdict.
-5. Title matching can be flexible: if the metadata title differs from the reference title due to translation between languages (e.g., Chinese to English or vice versa), abbreviations, subtitle variations, or formatting, it MUST still be considered a valid match (FOUND). Do not reject for translation differences.
-6. Do not output JSON in this step; natural language is fine.
-7. If tool output is error/empty/unrelated, or describes a completely different paper, your preliminary verdict must be NOT_FOUND and academic verdict UNKNOWN.
+1. You MUST decide whether the SPECIFIC reference likely exists based only on DOIMetadata output. If the output describes a completely different paper, your verdict must be NOT_FOUND.
+2. You MUST also judge whether the source is a serious academic venue (peer-reviewed journal, conference, preprint server, university press, etc.) or a non-academic source (blog, news, Wikipedia, personal website, etc.).
+3. Include: (a) a one-line preliminary existence verdict, (b) concise supporting metadata evidence, and (c) an academic source verdict.
+4. Title matching can be flexible: if the metadata title differs from the reference title due to translation between languages (e.g., Chinese to English or vice versa), abbreviations, subtitle variations, or formatting, it MUST still be considered a valid match (FOUND). Do not reject for translation differences.
+5. Do not output JSON in this step; natural language is fine.
+6. If tool output is error/empty/unrelated, or describes a completely different paper, your preliminary verdict must be NOT_FOUND and academic verdict UNKNOWN.
 
 Return plain text in this style:
 PreliminaryVerdict: FOUND or NOT_FOUND
@@ -308,7 +317,10 @@ Evidence: <one concise sentence grounded in tool output>
 MatchedFields: <what matched, e.g. title/authors/doi/journal/publisher/date-time, or none>
 AcademicSource: ACADEMIC or NON_ACADEMIC or UNKNOWN
 SourceType: <e.g. peer-reviewed journal, conference proceedings, preprint, blog post, news article, Wikipedia, unknown>`,
-            prompt: `Call DOIMetadata for the DOI below, then judge whether the reference exists from tool output.
+            },
+            {
+                role: 'user',
+                content: `Call DOIMetadata for the DOI below, then judge whether the reference exists from tool output.
 
 DOI to verify: ${reference.doi}
 
@@ -317,15 +329,25 @@ Title: ${reference.title}
 Authors: ${reference.authors}
 Year: ${reference.year ?? ''}
 Journal: ${reference.journal}`,
-        });
+            },
+            {
+                role: 'assistant',
+                content: '',
+                tool_calls: [{ function: { name: 'DOIMetadata', arguments: { doi: reference.doi } } }]
+            },
+            {
+                role: 'tool',
+                tool_name: 'DOIMetadata',
+                content: toolResult
+            }
+        ];
+
+        const finalResponse = await ollamaClient.chat({ model: selectedModel, messages });
+        const fetchedEvidence = finalResponse.message.content;
 
         const existence = await formatReferenceExistenceFromEvidence(
-            reference,
-            fetchedEvidence,
-            selectedModel,
-            ollamaClient
+            reference, fetchedEvidence, selectedModel, ollamaClient
         );
-
         return {
             ...reference,
             existsOnWeb: existence.existsOnWeb,
@@ -334,13 +356,7 @@ Journal: ${reference.journal}`,
             sourceType: existence.sourceType,
         };
     } catch {
-        return {
-            ...reference,
-            existsOnWeb: null,
-            existenceNote: '',
-            isAcademicSource: null,
-            sourceType: '',
-        };
+        return { ...reference, existsOnWeb: null, existenceNote: '', isAcademicSource: null, sourceType: '' };
     }
 }
 
@@ -350,46 +366,68 @@ export async function verifyReferenceExistenceByWebSearch(
 ): Promise<ParsedReference> {
     const llmSettings = getLlmSettings();
     const ollamaClient = createOllamaClient(llmSettings);
-    const selectedModel = model?.trim() || llmSettings.model;
+    const selectedModel = model?.trim() || llmSettings.analyzeModel;
 
     try {
-        // Step 1: Use LLM + jinaWebSearchTool to search for the paper and extract the first result URL
-        const { text: searchResult } = await generateText({
-            model: ollamaClient(selectedModel),
-            tools: {
-                webSearch: jinaWebSearchTool,
-            },
-            activeTools: ['webSearch'],
-            toolChoice: 'required',
-            stopWhen: stepCountIs(10),
-            system: `You are a paper search assistant. Your job is to search for a specific academic paper and return the URL of the most relevant search result.
+        const messages: Message[] = [
+            {
+                role: 'system',
+                content: `You are a paper search assistant. Your job is to search for a specific academic paper and return the URL of the most relevant search result.
 
 MANDATORY RULES:
-1. You MUST call the webSearch tool with an appropriate search query constructed from the paper title.
+1. You MUST call the webSearch tool EXACTLY once with an appropriate search query constructed from the paper title. Do NOT try to call it multiple times. Do NOT enclose the search keywords in quotes.
 2. From the search results, identify the most relevant result that matches the paper.
 3. Title matching can be flexible: if a search result title differs from the target title due to translation between languages (e.g., Chinese to English and vice versa), abbreviations, subtitle variations, or minor formatting, it MUST still be considered a valid match.
 4. CRITICAL: The returned URL MUST strictly be chosen from one of the explicit URLs returned by the webSearch tool. DO NOT invent, guess, or hallucinate URLs.
 5. If the tool returns no useful matching URL, you MUST return "NO_RESULT", even if you think you know where the paper is.
 6. Prefer URLs from academic sources (doi.org, arxiv.org, scholar.google.com, semanticscholar.org, etc.).
+7. You ONLY need to return the most relevant URL or DOI immediately after getting the search results. DO NOT perform any extra confirmation or multi-turn conversational operations.
+8. The DOI MUST be extracted directly from the returned URL. If the URL does not clearly contain a DOI, then DOI must be EMPTY. DO NOT invent, guess, or search for the DOI elsewhere.
 
 Return plain text in this format:
 URL: <the best matching URL, or NO_RESULT>
 DOI: <the DOI extracted from the URL if present, otherwise EMPTY>`,
-            prompt: `Search for this paper and return the best matching URL and DOI.
+            },
+            {
+                role: 'user',
+                content: `Search for this paper and return the best matching URL and DOI.
 
 Title: ${reference.title}
 Authors: ${reference.authors ?? ''}
 Year: ${reference.year ?? ''}
 Journal: ${reference.journal ?? ''}`,
+            },
+        ];
+
+        // Step 1: Call with tools
+        const response = await ollamaClient.chat({
+            model: selectedModel,
+            messages,
+            tools: [webSearchToolSchema],
         });
 
-        // Step 2: Extract URL and DOI from the LLM response
+        messages.push(response.message);
+
+        // Step 2: Execute tool calls if any
+        if (response.message.tool_calls?.length) {
+            for (const call of response.message.tool_calls) {
+                const result = await dispatchToolCall(
+                    call.function.name,
+                    call.function.arguments as Record<string, string>,
+                );
+                messages.push({ role: 'tool', tool_name: call.function.name, content: result });
+            }
+        }
+
+        // Step 3: Get final response
+        const finalResponse = await ollamaClient.chat({ model: selectedModel, messages });
+        const searchResult = finalResponse.message.content;
+
         const urlMatch = searchResult.match(/URL:\s*(\S+)/i);
         const doiMatch = searchResult.match(/DOI:\s*(\S+)/i);
         const foundUrl = urlMatch?.[1];
         let foundDoi = doiMatch?.[1];
 
-        // Clean up foundDoi
         if (foundDoi && (foundDoi.toUpperCase() === 'EMPTY' || foundDoi === 'NO_RESULT' || foundDoi.toLowerCase() === 'none' || foundDoi.toLowerCase() === 'null')) {
             foundDoi = undefined;
         }
@@ -404,25 +442,18 @@ Journal: ${reference.journal ?? ''}`,
             };
         }
 
-        // Step 3: Delegate to verifyReferenceExistenceByDoi or verifyReferenceExistenceByWebFetch
-        const refWithUrl: ParsedReference = { 
-            ...reference, 
+        const refWithUrl: ParsedReference = {
+            ...reference,
             url: foundUrl,
             ...(foundDoi && { doi: foundDoi })
         };
-        
+
         if (refWithUrl.doi) {
             return await verifyReferenceExistenceByDoi(refWithUrl, model);
         }
         return await verifyReferenceExistenceByWebFetch(refWithUrl, model);
     } catch {
-        return {
-            ...reference,
-            existsOnWeb: null,
-            existenceNote: '',
-            isAcademicSource: null,
-            sourceType: '',
-        };
+        return { ...reference, existsOnWeb: null, existenceNote: '', isAcademicSource: null, sourceType: '' };
     }
 }
 
@@ -431,40 +462,88 @@ export async function verifyReferencesInBackground(
     onItemVerified: (reference: ParsedReference) => void,
     model?: string
 ): Promise<void> {
+    const concurrency = getVerifyConcurrency();
+    const executing = new Set<Promise<void>>();
+
     for (const reference of references) {
-        if (reference.doi) {
-            console.log(`For reference: ${reference.id}, verify by doi`);
-            if (getDebugMode()) fetch(`http://localhost/${reference.id}doi`)
-            const verifiedReference = await verifyReferenceExistenceByDoi(reference, model);
-            onItemVerified(verifiedReference);
-        } else if (reference.url) {
-            console.log(`For reference: ${reference.id}, verify by url`);
-            if (getDebugMode()) fetch(`http://localhost/${reference.id}url`)
-            const verifiedReference = await verifyReferenceExistenceByWebFetch(reference, model);
-            onItemVerified(verifiedReference);
-        } else {
-            console.log(`For reference: ${reference.id}, verify by web search`);
-            if (getDebugMode()) fetch(`http://localhost/${reference.id}webSearch`)
-            const verifiedReference = await verifyReferenceExistenceByWebSearch(reference, model);
-            onItemVerified(verifiedReference);
+        const verifyPromise = (async () => {
+            if (reference.doi) {
+                console.log(`For reference: ${reference.id}, verify by doi`);
+                if (getDebugMode()) fetch(`http://localhost/${reference.id}doi`)
+                const verifiedReference = await verifyReferenceExistenceByDoi(reference, model);
+                onItemVerified(verifiedReference);
+            } else if (reference.url) {
+                console.log(`For reference: ${reference.id}, verify by url`);
+                if (getDebugMode()) fetch(`http://localhost/${reference.id}url`)
+                const verifiedReference = await verifyReferenceExistenceByWebFetch(reference, model);
+                onItemVerified(verifiedReference);
+            } else {
+                console.log(`For reference: ${reference.id}, verify by web search`);
+                if (getDebugMode()) fetch(`http://localhost/${reference.id}webSearch`)
+                const verifiedReference = await verifyReferenceExistenceByWebSearch(reference, model);
+                onItemVerified(verifiedReference);
+            }
+        })();
+
+        executing.add(verifyPromise);
+        verifyPromise.finally(() => executing.delete(verifyPromise));
+
+        if (executing.size >= concurrency) {
+            await Promise.race(executing);
         }
     }
+
+    await Promise.all(executing);
 }
 
 /**
  * Extract full text from a PDF ArrayBuffer using MinerU Agent Lightweight API.
  */
 export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
-    // 1. Create parse task
+    const pdfDoc = await PDFDocument.load(data);
+    const pdfTotalPages = pdfDoc.getPageCount();
+    let payloadData: ArrayBuffer | Uint8Array = data;
+
+    if (pdfTotalPages > 20) {
+        // 1. Locally parse pdf to find the reference section start page
+        const { totalPages, text: pagesText } = await extractText(data, { mergePages: false });
+        let refStartPage = 0;
+        
+        for (let i = 0; i < totalPages; i++) {
+            const pageText = pagesText[i];
+            if (!pageText) continue;
+            
+            const normalized = pageText.replace(/\r\n/g, '\n');
+            const refText = extractReferencesSection(pageText);
+            
+            // If extractReferencesSection returns something different from the normalized input, 
+            // it means it found the references marker and sliced it.
+            if (refText !== normalized) {
+                refStartPage = i;
+                console.log(`References section found starting on page ${i + 1}`);
+                break;
+            }
+        }
+
+        // 2. Crop the PDF from refStartPage to min(refStartPage + 20, totalPages)
+        const endPage = Math.min(refStartPage + 20, pdfTotalPages);
+        
+        console.log(`Cropping PDF from page ${refStartPage + 1} to ${endPage}`);
+        const newPdf = await PDFDocument.create();
+        const pageIndices = Array.from({ length: endPage - refStartPage }, (_, i) => refStartPage + i);
+        const copiedPages = await newPdf.copyPages(pdfDoc, pageIndices);
+        copiedPages.forEach((page: PDFPage) => newPdf.addPage(page));
+        
+        payloadData = await newPdf.save();
+    } else {
+        console.log(`PDF has ${pdfTotalPages} pages (<= 20), skipping local crop.`);
+    }
+
+    // 3. Send payloadData to MinerU
     const createRes = await fetch('https://mineru.net/api/v1/agent/parse/file', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            file_name: 'document.pdf',
-            language: 'en'
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file_name: 'document.pdf', language: 'en' })
     });
     const createData = await createRes.json();
     if (createData.code !== 0) {
@@ -472,38 +551,28 @@ export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
     }
     const { task_id, file_url } = createData.data;
 
-    // 2. Upload file
-    const uploadRes = await fetch(file_url, {
-        method: 'PUT',
-        body: data
-    });
+    const uploadRes = await fetch(file_url, { method: 'PUT', body: payloadData as unknown as BodyInit });
     if (!uploadRes.ok) {
         throw new Error(`Failed to upload file to MinerU OSS: ${uploadRes.statusText}`);
     }
 
-    // 3. Poll for result
     while (true) {
         const pollRes = await fetch(`https://mineru.net/api/v1/agent/parse/${task_id}`);
         const pollData = await pollRes.json();
-        
+
         if (pollData.code !== 0) {
             throw new Error(`Failed to poll MinerU task: ${pollData.msg}`);
         }
-        
+
         const state = pollData.data.state;
         if (state === 'done') {
             const markdownUrl = pollData.data.markdown_url;
             const mdRes = await fetch(markdownUrl);
-            const markdown = await mdRes.text();
-            return markdown;
+            return await mdRes.text();
         } else if (state === 'failed') {
             throw new Error(`MinerU Parse task failed: ${pollData.data.err_msg}`);
         }
-        
-        // Wait 3 seconds before next poll
+
         await new Promise(resolve => setTimeout(resolve, 3000));
     }
 }
-
-
-

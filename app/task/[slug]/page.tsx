@@ -125,17 +125,17 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
                     Created at: {formatDate(task.createdAt)} | Number of files: {files.length}
                 </p>
                 <div className="flex items-center gap-3">
-                    {task.analyzed ? (
+                    {task.analyzed && !files.some(f => f.analysisStatus === 'failed') ? (
                         <span className="flex items-center gap-1.5 text-sm text-md-tertiary font-medium">
                             <CheckCircle className="w-4 h-4" />
                             Analyzed
                         </span>
                     ) : (
                         <span className="flex items-center gap-1.5 text-sm text-md-on-surface-variant">
-                            {analyzing ? `Analyzing ${analyzedCount}/${files.length}...` : 'Not analyzed yet'}
+                            {analyzing ? `Analyzing ${analyzedCount}/${files.length}...` : 'Not fully analyzed yet'}
                         </span>
                     )}
-                    {!task.analyzed && (
+                    {(!task.analyzed || files.some(f => f.analysisStatus === 'failed')) && (
                         <Button
                             variant="primary"
                             disabled={analyzing}
@@ -153,13 +153,19 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
             ) : (
                 <div className="space-y-4">
                     {files.map((file) => {
-                        const bgColorClass = 'hover:bg-md-surface-container-low';
+                        const bgColorClass = analyzing 
+                            ? 'opacity-60 cursor-not-allowed' 
+                            : 'hover:bg-md-surface-container-low cursor-pointer';
 
                         return (
                         <div
                             key={file.id}
-                            className={`border border-md-outline-variant rounded-lg p-4 transition-colors cursor-pointer ${bgColorClass}`}
-                            onClick={() => router.push(`/task/${slug}/file/${file.id}`)}
+                            className={`border border-md-outline-variant rounded-lg p-4 transition-colors ${bgColorClass}`}
+                            onClick={() => {
+                                if (!analyzing) {
+                                    router.push(`/task/${slug}/file/${file.id}`);
+                                }
+                            }}
                         >
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-3 flex-1">
@@ -182,11 +188,11 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
                                     {(() => {
                                         if (file.analysisStatus !== 'success' || !file.references) return null;
                                         const notFound = file.references.filter(r => r.existsOnWeb === false).length;
-                                        const nonAcademic = file.references.filter(r => r.isAcademicSource === false).length;
+                                        const nonAcademic = file.references.filter(r => r.existsOnWeb === true && r.isAcademicSource !== true).length;
                                         return (
                                             <>
                                                 {notFound > 0 && <StatusChip label={`${notFound} not found`} color="error" />}
-                                                {nonAcademic > 0 && <StatusChip label={`${nonAcademic} non-academic`} color="primary" />}
+                                                {nonAcademic > 0 && <StatusChip label={`${nonAcademic} non-academic`} color="warning" />}
                                             </>
                                         );
                                     })()}

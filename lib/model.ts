@@ -42,5 +42,6 @@ export interface FileData {
 export interface LlmSettings {
     baseURL: string;
     apiKey: string;
-    model: string;
+    extractModel: string;
+    analyzeModel: string;
 }
