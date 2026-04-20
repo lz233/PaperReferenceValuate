@@ -49,7 +49,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="max-w-6xl">
+    <div className="">
       <h1 className="text-4xl font-normal mb-8">Paper Reference Evaluate System</h1>
       <Button 
         variant="primary" 

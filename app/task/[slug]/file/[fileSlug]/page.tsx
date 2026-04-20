@@ -265,15 +265,17 @@ export default function FilePage({
                                 <span>
                                     {references.filter(r => r.existsOnWeb && r.isAcademicSource === true).length} Valid •{' '}
                                     {references.filter(r => r.existsOnWeb && r.isAcademicSource !== true).length} Non-academic •{' '}
-                                    {references.filter(r => r.existsOnWeb === false).length} Not found
+                                    {references.filter(r => r.existsOnWeb === false && r.fetchSuccess !== false).length} Not found •{' '}
+                                    {references.filter(r => r.fetchSuccess === false).length} Fetch failed
                                 </span>
                             </div>
                             <MultiProgressBar
-                                colors={['green', 'primary', 'red', 'gray']}
+                                colors={['green', 'primary', 'red', 'gray', 'gray']}
                                 counts={[
                                     references.filter(r => r.existsOnWeb && r.isAcademicSource === true).length,
                                     references.filter(r => r.existsOnWeb && r.isAcademicSource !== true).length,
-                                    references.filter(r => r.existsOnWeb === false).length,
+                                    references.filter(r => r.existsOnWeb === false && r.fetchSuccess !== false).length,
+                                    references.filter(r => r.fetchSuccess === false).length,
                                     references.filter(r => r.existsOnWeb === undefined || r.existsOnWeb === null).length,
                                 ]}
                             />
@@ -307,97 +309,110 @@ export default function FilePage({
                             </div>
                             <div className="space-y-3">
                                 {references.filter(ref => {
-                                if (showNotFoundOnly && ref.existsOnWeb !== false) return false;
-                                if (showNonAcademicOnly && ref.isAcademicSource === true) return false;
+                                    if (showNotFoundOnly && ref.existsOnWeb !== false) return false;
+                                    if (showNonAcademicOnly && ref.isAcademicSource === true) return false;
                                     return true;
                                 }).map((ref) => {
                                     const link = getReferenceLink(ref);
-                                const isVerifying = verifyingIds.includes(ref.id);
-                                return (
-                                    <div
-                                        key={ref.id}
-                                        className="border border-md-outline-variant rounded-lg p-3 transition-colors"
-                                    >
-                                        <div className="flex items-start gap-2 mb-1">
-                                            <span className="text-xs font-mono text-md-on-surface-variant shrink-0">[{ref.id}]</span>
-                                            <h4 className="text-sm font-medium flex-1">{ref.title}</h4>
-                                        </div>
-                                        {ref.authors && (
-                                            <p className="text-xs text-md-on-surface-variant line-clamp-1 ml-6">{ref.authors}</p>
-                                        )}
-                                        <div className="flex items-center gap-2 ml-6 mt-0.5">
-                                            {ref.journal && (
-                                                <p className="text-xs text-md-on-surface-variant italic line-clamp-1 flex-1">{ref.journal}</p>
-                                            )}
-                                            {ref.year && (
-                                                <p className="text-xs text-md-on-surface-variant shrink-0">{ref.year}</p>
-                                            )}
-                                        </div>
-                                        {(ref.doi || ref.arxiv || ref.url) && (
-                                            <div className="ml-6 mt-1 space-y-0.5">
-                                                {ref.doi && <p className="text-xs text-md-on-surface-variant break-all">DOI: <a href={`https://doi.org/${ref.doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')}`} target="_blank" rel="noopener noreferrer" className="text-md-primary underline hover:opacity-80" onClick={e => e.stopPropagation()}>{ref.doi}</a></p>}
-                                                {ref.arxiv && <p className="text-xs text-md-on-surface-variant break-all">arXiv: <a href={`https://arxiv.org/abs/${ref.arxiv.trim()}`} target="_blank" rel="noopener noreferrer" className="text-md-primary underline hover:opacity-80" onClick={e => e.stopPropagation()}>{ref.arxiv}</a></p>}
-                                                {ref.url && <p className="text-xs break-all"><a href={/^https?:\/\//i.test(ref.url.trim()) ? ref.url.trim() : `https://${ref.url.trim()}`} target="_blank" rel="noopener noreferrer" className="text-md-primary underline hover:opacity-80" onClick={e => e.stopPropagation()}>{ref.url}</a></p>}
+                                    const isVerifying = verifyingIds.includes(ref.id);
+                                    return (
+                                        <div
+                                            key={ref.id}
+                                            className="border border-md-outline-variant rounded-lg p-3 transition-colors"
+                                        >
+                                            <div className="flex items-start gap-2 mb-1">
+                                                <span className="text-xs font-mono text-md-on-surface-variant shrink-0">[{ref.id}]</span>
+                                                <h4 className="text-sm font-medium flex-1">{ref.title}</h4>
                                             </div>
-                                        )}
-                                        {isVerifying && (
-                                            <p className="text-xs text-md-on-surface-variant ml-6 mt-1">Verifying...</p>
-                                        )}
-                                        {!isVerifying && ref.existsOnWeb !== undefined && ref.existsOnWeb !== null && (
-                                            <div className="ml-6 mt-2 flex flex-wrap gap-2">
-                                                <SelectableStatusChip 
-                                                    value={ref.existsOnWeb === true}
-                                                    options={[
-                                                        { label: 'Exists on web', value: true, color: 'success' },
-                                                        { label: 'Not found on web', value: false, color: 'error' }
-                                                    ]}
-                                                    onChange={(newVal) => handleUpdateReference({ ...ref, existsOnWeb: newVal })}
-                                                />
-                                                {ref.existsOnWeb && (
-                                                    <>
-                                                        <SelectableStatusChip 
-                                                            value={ref.isAcademicSource === true}
-                                                            options={[
-                                                                { label: 'Academic', value: true, color: 'success' },
-                                                                { label: 'Non-academic', value: false, color: 'warning' }
-                                                            ]}
-                                                            onChange={(newVal) => handleUpdateReference({ ...ref, isAcademicSource: newVal })}
-                                                        />
-                                                        {ref.sourceType && (
-                                                            <EditableStatusChip
-                                                                value={ref.sourceType}
-                                                                color={ref.isAcademicSource === true ? 'success' : 'warning'}
-                                                                onChange={(newVal) => handleUpdateReference({ ...ref, sourceType: newVal })}
-                                                            />
-                                                        )}
-                                                    </>
+                                            {ref.authors && (
+                                                <p className="text-xs text-md-on-surface-variant line-clamp-1 ml-6">{ref.authors}</p>
+                                            )}
+                                            <div className="flex items-center gap-2 ml-6 mt-0.5">
+                                                {ref.journal && (
+                                                    <p className="text-xs text-md-on-surface-variant italic line-clamp-1 flex-1">{ref.journal}</p>
+                                                )}
+                                                {ref.year && (
+                                                    <p className="text-xs text-md-on-surface-variant shrink-0">{ref.year}</p>
                                                 )}
                                             </div>
-                                        )}
-                                        {ref.existenceNote && (
-                                            <div className="ml-6 mt-2 mb-1">
-                                                <EditableStatusChip
-                                                    value={ref.existenceNote}
-                                                    color="gray"
-                                                    allowWrap={true}
-                                                    onChange={(newVal) => handleUpdateReference({ ...ref, existenceNote: newVal })}
-                                                />
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                            {references.filter(ref => {
-                                if (showNotFoundOnly && ref.existsOnWeb !== false) return false;
-                                if (showNonAcademicOnly && ref.isAcademicSource === true) return false;
-                                return true;
-                            }).length === 0 && (
-                                <p className="text-sm text-md-on-surface-variant text-center py-4">
-                                    No references match the selected filters.
-                                </p>
-                            )}
+                                            {(ref.doi || ref.arxiv || ref.url) && (
+                                                <div className="ml-6 mt-1 space-y-0.5">
+                                                    {ref.doi && <p className="text-xs text-md-on-surface-variant break-all">DOI: <a href={`https://doi.org/${ref.doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')}`} target="_blank" rel="noopener noreferrer" className="text-md-primary underline hover:opacity-80" onClick={e => e.stopPropagation()}>{ref.doi}</a></p>}
+                                                    {ref.arxiv && <p className="text-xs text-md-on-surface-variant break-all">arXiv: <a href={`https://arxiv.org/abs/${ref.arxiv.trim()}`} target="_blank" rel="noopener noreferrer" className="text-md-primary underline hover:opacity-80" onClick={e => e.stopPropagation()}>{ref.arxiv}</a></p>}
+                                                    {ref.url && <p className="text-xs break-all"><a href={/^https?:\/\//i.test(ref.url.trim()) ? ref.url.trim() : `https://${ref.url.trim()}`} target="_blank" rel="noopener noreferrer" className="text-md-primary underline hover:opacity-80" onClick={e => e.stopPropagation()}>{ref.url}</a></p>}
+                                                </div>
+                                            )}
+                                            {isVerifying && (
+                                                <p className="text-xs text-md-on-surface-variant ml-6 mt-1">Verifying...</p>
+                                            )}
+                                            {!isVerifying && ref.existsOnWeb !== undefined && ref.existsOnWeb !== null && (
+                                                <div className="ml-6 mt-2 flex flex-wrap gap-2">
+                                                    {ref.fetchSuccess === false ? (
+                                                        <SelectableStatusChip
+                                                            value={false}
+                                                            options={[
+                                                                { label: 'Fetch failed', value: false, color: 'warning' },
+                                                                { label: 'Fetch success', value: true, color: 'success' }
+                                                            ]}
+                                                            onChange={(newVal) => handleUpdateReference({ ...ref, fetchSuccess: newVal })}
+                                                        />
+                                                    ) : (
+                                                        <>
+                                                            <SelectableStatusChip
+                                                                value={ref.existsOnWeb === true}
+                                                                options={[
+                                                                    { label: 'Exists on web', value: true, color: 'success' },
+                                                                    { label: 'Not found on web', value: false, color: 'error' }
+                                                                ]}
+                                                                onChange={(newVal) => handleUpdateReference({ ...ref, existsOnWeb: newVal })}
+                                                            />
+                                                            {ref.existsOnWeb && (
+                                                                <>
+                                                                    <SelectableStatusChip
+                                                                        value={ref.isAcademicSource === true}
+                                                                        options={[
+                                                                            { label: 'Academic', value: true, color: 'success' },
+                                                                            { label: 'Non-academic', value: false, color: 'warning' }
+                                                                        ]}
+                                                                        onChange={(newVal) => handleUpdateReference({ ...ref, isAcademicSource: newVal })}
+                                                                    />
+                                                                    {ref.sourceType && (
+                                                                        <EditableStatusChip
+                                                                            value={ref.sourceType}
+                                                                            color={ref.isAcademicSource === true ? 'success' : 'warning'}
+                                                                            onChange={(newVal) => handleUpdateReference({ ...ref, sourceType: newVal })}
+                                                                        />
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </>)
+                                                    }
+                                                </div>
+                                            )}
+                                            {ref.existenceNote && (
+                                                <div className="ml-6 mt-2 mb-1">
+                                                    <EditableStatusChip
+                                                        value={ref.existenceNote}
+                                                        color="gray"
+                                                        allowWrap={true}
+                                                        onChange={(newVal) => handleUpdateReference({ ...ref, existenceNote: newVal })}
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                                {references.filter(ref => {
+                                    if (showNotFoundOnly && ref.existsOnWeb !== false) return false;
+                                    if (showNonAcademicOnly && ref.isAcademicSource === true) return false;
+                                    return true;
+                                }).length === 0 && (
+                                        <p className="text-sm text-md-on-surface-variant text-center py-4">
+                                            No references match the selected filters.
+                                        </p>
+                                    )}
+                            </div>
                         </div>
-                    </div>
                     )}
                 </div>
             </div>

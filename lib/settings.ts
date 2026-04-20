@@ -7,7 +7,7 @@ export const DEFAULT_LLM_SETTINGS: LlmSettings = {
     baseURL: 'https://ollama.com/',
     apiKey: '98b65d6eac824527a5f842a35884d514.72F06CP5o2Ir4RQclnTVlnvP',
     extractModel: 'gpt-oss:120b-cloud',
-    analyzeModel: 'qwen3.5:397b-cloud',
+    analyzeModel: 'gpt-oss:120b-cloud',
 };
 
 const LLM_BASE_URL_KEY = 'llm-base-url';

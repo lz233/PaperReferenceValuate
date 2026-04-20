@@ -109,7 +109,7 @@ export default function HistoryPage() {
 
   if (loading) {
     return (
-      <div className="max-w-6xl">
+      <div className="">
         <h1 className="text-4xl font-normal mb-8">History</h1>
         <div className="text-md-on-surface-variant">Loading...</div>
       </div>
@@ -117,7 +117,7 @@ export default function HistoryPage() {
   }
 
   return (
-    <div className="max-w-6xl">
+    <div className="">
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-4xl font-normal">History</h1>
         {tasks.length > 0 && (

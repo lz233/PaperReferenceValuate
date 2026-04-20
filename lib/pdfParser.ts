@@ -22,7 +22,8 @@ const ReferenceSchema = z.array(
 );
 
 const ReferenceExistenceSchema = z.object({
-    existsOnWeb: z.boolean().describe('Whether this SPECIFIC cited paper (matching the provided metadata) can be confirmed to exist on the web. Set to false if the retrieved page is a completely different paper.'),
+    fetchSuccess: z.boolean().describe('Whether the data retrieval was successful. Set to false when the tool encountered a network error (connection failure, timeout, DNS failure), a server internal error (HTTP 5xx), or an access denied response (HTTP 403 Forbidden). HTTP 404 Not Found counts as fetchSuccess=true because the server confirmed the resource does not exist. In ALL other cases set to true.'),
+    existsOnWeb: z.boolean().describe('Whether this SPECIFIC cited paper (matching the provided metadata) can be confirmed to exist on the web. Set to false if the retrieved page is a completely different paper. IMPORTANT: If fetchSuccess is false (due to API/network error), you MUST also set existsOnWeb to false.'),
     existenceNote: z.string().describe('Short evidence note of what was found'),
     isAcademicSource: z.boolean().describe('Whether the reference comes from a serious academic source (journal, conference, academic publisher, preprint server) rather than a blog, news article, Wikipedia, or other non-academic source'),
     sourceType: z.string().describe('The type of source, e.g. "peer-reviewed journal", "conference proceedings", "preprint (arXiv)", "book/monograph", "thesis/dissertation", "technical report", "blog post", "news article", "Wikipedia", "unknown"'),
@@ -36,6 +37,7 @@ async function formatReferenceExistenceFromEvidence(
 ): Promise<z.infer<typeof ReferenceExistenceSchema>> {
     const response = await ollamaClient.chat({
         model: selectedModel,
+        think: 'low',
         format: toJSONSchema(ReferenceExistenceSchema),
         messages: [
             {
@@ -43,14 +45,16 @@ async function formatReferenceExistenceFromEvidence(
                 content: `You are an information formatter. Convert provided evidence into the target structured output.
 
 Rules:
-1. Set existsOnWeb=true ONLY when evidence clearly confirms the SPECIFIC paper cited (matching title/authors). Do NOT set to true if the found page is a completely different paper.
-2. Set existsOnWeb=false for error/empty/unrelated evidence, or if the evidence describes a different paper.
-3. If the preliminary verdict from stage 1 does not explicitly state whether the paper exists on the web, you should infer it from the returned content — since stage 1 fetched data from the internet, any successfully retrieved content that matches the SPECIFIC paper metadata (title, authors, DOI, etc.) is strong evidence the paper exists on the web.
-4. Title matching can be flexible: if the title differs due to translation between languages (e.g., Chinese to English and vice versa), abbreviations, subtitle variations, or formatting differences, it MUST still be considered a valid match. Do not reject translated titles.
-5. existenceNote must be one concise sentence grounded in the evidence.
-6. Set isAcademicSource=true if the reference comes from a peer-reviewed journal, academic conference, university press, preprint server (arXiv, bioRxiv, etc.), thesis/dissertation, or technical report from a research institution. Set isAcademicSource=false if it comes from a blog, news outlet, Wikipedia, social media, personal website, or other non-academic source.
-7. sourceType should classify the source into one of: "peer-reviewed journal", "conference proceedings", "preprint (arXiv)", "book/monograph", "thesis/dissertation", "technical report", "blog post", "news article", "Wikipedia", "unknown". Use the most specific applicable category.
-8. Only format; do not call tools.`,
+1. Set fetchSuccess=false when the evidence indicates a network error (connection failure, timeout, DNS failure), a server internal error (HTTP 5xx), or an access denied response (HTTP 403 Forbidden). HTTP 404 Not Found counts as fetchSuccess=true because the server confirmed the resource does not exist. In ALL other cases set fetchSuccess=true — even if the content is empty, unrelated, or describes a different paper, because the fetch itself succeeded.
+2. If fetchSuccess=false, you MUST also set existsOnWeb=false (we cannot confirm existence when fetching failed).
+3. Set existsOnWeb=true ONLY when evidence clearly confirms the SPECIFIC paper cited (matching title/authors). Do NOT set to true if the found page is a completely different paper.
+4. Set existsOnWeb=false for error/empty/unrelated evidence, or if the evidence describes a different paper.
+5. If the preliminary verdict from stage 1 does not explicitly state whether the paper exists on the web, you should infer it from the returned content — since stage 1 fetched data from the internet, any successfully retrieved content that matches the SPECIFIC paper metadata (title, authors, DOI, etc.) is strong evidence the paper exists on the web.
+6. Title matching can be flexible: if the title differs due to translation between languages (e.g., Chinese to English and vice versa), abbreviations, subtitle variations, or formatting differences, it MUST still be considered a valid match. Do not reject translated titles.
+7. existenceNote must be one concise sentence grounded in the evidence.
+8. Set isAcademicSource=true if the reference comes from a peer-reviewed journal, academic conference, university press, preprint server (arXiv, bioRxiv, etc.), thesis/dissertation, or technical report from a research institution. Set isAcademicSource=false if it comes from a blog, news outlet, Wikipedia, social media, personal website, or other non-academic source.
+9. sourceType should classify the source into one of: "peer-reviewed journal", "conference proceedings", "preprint (arXiv)", "book/monograph", "thesis/dissertation", "technical report", "blog post", "news article", "Wikipedia", "unknown". Use the most specific applicable category.
+10. Only format; do not call tools.`,
             },
             {
                 role: 'user',
@@ -200,6 +204,7 @@ export async function extractReferences(
             doi: cleanDoi,
             url: cleanUrl,
             arxiv: cleanArxiv,
+            fetchSuccess: null,
             existsOnWeb: null,
             existenceNote: '',
         };
@@ -265,7 +270,7 @@ Journal: ${reference.journal}`,
             }
         ];
 
-        const finalResponse = await ollamaClient.chat({ model: selectedModel, messages });
+        const finalResponse = await ollamaClient.chat({ model: selectedModel, think: 'low', messages });
         const fetchedEvidence = finalResponse.message.content;
 
         const existence = await formatReferenceExistenceFromEvidence(
@@ -273,13 +278,14 @@ Journal: ${reference.journal}`,
         );
         return {
             ...reference,
+            fetchSuccess: existence.fetchSuccess,
             existsOnWeb: existence.existsOnWeb,
             existenceNote: existence.existenceNote,
             isAcademicSource: existence.isAcademicSource,
             sourceType: existence.sourceType,
         };
     } catch {
-        return { ...reference, existsOnWeb: null, existenceNote: '', isAcademicSource: null, sourceType: '' };
+        return { ...reference, fetchSuccess: false, existsOnWeb: false, existenceNote: 'Failed due to network or API error.', isAcademicSource: null, sourceType: '' };
     }
 }
 
@@ -297,7 +303,7 @@ export async function verifyReferenceExistenceByDoi(
 
     try {
         const toolResult = await executeDOIMetadata(reference.doi);
-        
+
         const messages: Message[] = [
             {
                 role: 'system',
@@ -342,7 +348,7 @@ Journal: ${reference.journal}`,
             }
         ];
 
-        const finalResponse = await ollamaClient.chat({ model: selectedModel, messages });
+        const finalResponse = await ollamaClient.chat({ model: selectedModel, think: 'low', messages });
         const fetchedEvidence = finalResponse.message.content;
 
         const existence = await formatReferenceExistenceFromEvidence(
@@ -350,13 +356,14 @@ Journal: ${reference.journal}`,
         );
         return {
             ...reference,
+            fetchSuccess: existence.fetchSuccess,
             existsOnWeb: existence.existsOnWeb,
             existenceNote: existence.existenceNote,
             isAcademicSource: existence.isAcademicSource,
             sourceType: existence.sourceType,
         };
     } catch {
-        return { ...reference, existsOnWeb: null, existenceNote: '', isAcademicSource: null, sourceType: '' };
+        return { ...reference, fetchSuccess: false, existsOnWeb: false, existenceNote: 'Failed due to network or API error.', isAcademicSource: null, sourceType: '' };
     }
 }
 
@@ -372,17 +379,18 @@ export async function verifyReferenceExistenceByWebSearch(
         const messages: Message[] = [
             {
                 role: 'system',
-                content: `You are a paper search assistant. Your job is to search for a specific academic paper and return the URL of the most relevant search result.
+                content: `You are a paper search assistant. Your SOLE job is to call webSearch EXACTLY ONCE and then return the best matching URL.
 
 MANDATORY RULES:
-1. You MUST call the webSearch tool EXACTLY once with an appropriate search query constructed from the paper title. Do NOT try to call it multiple times. Do NOT enclose the search keywords in quotes.
-2. From the search results, identify the most relevant result that matches the paper.
-3. Title matching can be flexible: if a search result title differs from the target title due to translation between languages (e.g., Chinese to English and vice versa), abbreviations, subtitle variations, or minor formatting, it MUST still be considered a valid match.
-4. CRITICAL: The returned URL MUST strictly be chosen from one of the explicit URLs returned by the webSearch tool. DO NOT invent, guess, or hallucinate URLs.
-5. If the tool returns no useful matching URL, you MUST return "NO_RESULT", even if you think you know where the paper is.
-6. Prefer URLs from academic sources (doi.org, arxiv.org, scholar.google.com, semanticscholar.org, etc.).
-7. You ONLY need to return the most relevant URL or DOI immediately after getting the search results. DO NOT perform any extra confirmation or multi-turn conversational operations.
+1. You MUST call the webSearch tool EXACTLY ONCE. After receiving search results, IMMEDIATELY return your answer. NEVER call any tool a second time. NEVER request additional searches.
+2. Construct your search query from the paper title. Do NOT enclose the search keywords in quotes.
+3. From the search results, identify the most relevant result that matches the paper.
+4. Title matching can be flexible: if a search result title differs from the target title due to translation between languages (e.g., Chinese to English and vice versa), abbreviations, subtitle variations, or minor formatting, it MUST still be considered a valid match.
+5. CRITICAL: The returned URL MUST strictly be chosen from one of the explicit URLs returned by the webSearch tool. DO NOT invent, guess, or hallucinate URLs.
+6. If the tool returns no useful matching URL, you MUST return "NO_RESULT", even if you think you know where the paper is.
+7. Prefer URLs from academic sources (doi.org, arxiv.org, scholar.google.com, semanticscholar.org, etc.).
 8. The DOI MUST be extracted directly from the returned URL. If the URL does not clearly contain a DOI, then DOI must be EMPTY. DO NOT invent, guess, or search for the DOI elsewhere.
+9. After the single webSearch call, you have all the information you need. Do NOT attempt any further tool calls, confirmations, or follow-up searches.
 
 Return plain text in this format:
 URL: <the best matching URL, or NO_RESULT>
@@ -408,20 +416,26 @@ Journal: ${reference.journal ?? ''}`,
 
         messages.push(response.message);
 
-        // Step 2: Execute tool calls if any
+        // Step 2: Execute ONLY the first tool call (ignore any extras to prevent multiple searches)
         if (response.message.tool_calls?.length) {
-            for (const call of response.message.tool_calls) {
-                const result = await dispatchToolCall(
-                    call.function.name,
-                    call.function.arguments as Record<string, string>,
-                );
-                messages.push({ role: 'tool', tool_name: call.function.name, content: result });
-            }
+            const firstCall = response.message.tool_calls[0];
+            const result = await dispatchToolCall(
+                firstCall.function.name,
+                firstCall.function.arguments as Record<string, string>,
+            );
+            messages.push({ role: 'tool', tool_name: firstCall.function.name, content: result });
         }
 
-        // Step 3: Get final response
-        const finalResponse = await ollamaClient.chat({ model: selectedModel, messages });
-        const searchResult = finalResponse.message.content;
+        // Step 3: Get final response WITHOUT tools; retry up to 3 times if LLM still returns tool_calls
+        let searchResult = '';
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const finalResponse = await ollamaClient.chat({ model: selectedModel, think: 'low', messages });
+            if (!finalResponse.message.tool_calls?.length) {
+                searchResult = finalResponse.message.content;
+                break;
+            }
+            // LLM tried to call tools again — discard and retry
+        }
 
         const urlMatch = searchResult.match(/URL:\s*(\S+)/i);
         const doiMatch = searchResult.match(/DOI:\s*(\S+)/i);
@@ -435,6 +449,7 @@ Journal: ${reference.journal ?? ''}`,
         if (!foundUrl || foundUrl === 'NO_RESULT') {
             return {
                 ...reference,
+                fetchSuccess: true,
                 existsOnWeb: false,
                 existenceNote: 'No matching result found via web search.',
                 isAcademicSource: null,
@@ -453,7 +468,7 @@ Journal: ${reference.journal ?? ''}`,
         }
         return await verifyReferenceExistenceByWebFetch(refWithUrl, model);
     } catch {
-        return { ...reference, existsOnWeb: null, existenceNote: '', isAcademicSource: null, sourceType: '' };
+        return { ...reference, fetchSuccess: false, existsOnWeb: false, existenceNote: 'Failed due to network or API error.', isAcademicSource: null, sourceType: '' };
     }
 }
 
@@ -508,14 +523,14 @@ export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
         // 1. Locally parse pdf to find the reference section start page
         const { totalPages, text: pagesText } = await extractText(data, { mergePages: false });
         let refStartPage = 0;
-        
+
         for (let i = 0; i < totalPages; i++) {
             const pageText = pagesText[i];
             if (!pageText) continue;
-            
+
             const normalized = pageText.replace(/\r\n/g, '\n');
             const refText = extractReferencesSection(pageText);
-            
+
             // If extractReferencesSection returns something different from the normalized input, 
             // it means it found the references marker and sliced it.
             if (refText !== normalized) {
@@ -527,13 +542,13 @@ export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
 
         // 2. Crop the PDF from refStartPage to min(refStartPage + 20, totalPages)
         const endPage = Math.min(refStartPage + 20, pdfTotalPages);
-        
+
         console.log(`Cropping PDF from page ${refStartPage + 1} to ${endPage}`);
         const newPdf = await PDFDocument.create();
         const pageIndices = Array.from({ length: endPage - refStartPage }, (_, i) => refStartPage + i);
         const copiedPages = await newPdf.copyPages(pdfDoc, pageIndices);
         copiedPages.forEach((page: PDFPage) => newPdf.addPage(page));
-        
+
         payloadData = await newPdf.save();
     } else {
         console.log(`PDF has ${pdfTotalPages} pages (<= 20), skipping local crop.`);

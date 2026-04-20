@@ -57,7 +57,7 @@ export default function PlaygroundPage() {
     };
 
     return (
-        <div className="max-w-6xl h-full flex flex-col">
+        <div className="h-full flex flex-col">
             <div className="flex items-center justify-between mb-6">
                 <h1 className="text-4xl font-normal">Playground</h1>
                 <Button variant="secondary" onClick={handleReset} disabled={streaming || messages.length === 0}>

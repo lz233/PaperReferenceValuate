@@ -20,6 +20,7 @@ export interface ParsedReference {
     doi?: string;
     arxiv?: string;
     url?: string;
+    fetchSuccess?: boolean | null;
     existsOnWeb?: boolean | null;
     existenceNote?: string;
     isAcademicSource?: boolean | null;

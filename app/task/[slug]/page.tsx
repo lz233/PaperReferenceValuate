@@ -98,7 +98,7 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
 
     if (loading) {
         return (
-            <div className="max-w-6xl">
+            <div className="">
                 <div className="text-md-on-surface-variant">Loading...</div>
             </div>
         );
@@ -106,7 +106,7 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
 
     if (!task) {
         return (
-            <div className="max-w-6xl">
+            <div className="">
                 <h1 className="text-4xl font-normal mb-8">Task Not Found</h1>
                 <p className="text-md-on-surface-variant">
                     The specified task could not be found.
@@ -116,7 +116,7 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
     }
 
     return (
-        <div className="max-w-6xl">
+        <div className="">
             <h1 className="text-4xl font-normal mb-4">
                 {task.name}
             </h1>
@@ -187,10 +187,12 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
                                     {file.checked && <StatusChip label="Checked" color="success" />}
                                     {(() => {
                                         if (file.analysisStatus !== 'success' || !file.references) return null;
-                                        const notFound = file.references.filter(r => r.existsOnWeb === false).length;
+                                        const notFound = file.references.filter(r => r.existsOnWeb === false && r.fetchSuccess !== false).length;
                                         const nonAcademic = file.references.filter(r => r.existsOnWeb === true && r.isAcademicSource !== true).length;
+                                        const fetchFailed = file.references.filter(r => r.fetchSuccess === false).length;
                                         return (
                                             <>
+                                                {fetchFailed > 0 && <StatusChip label={`${fetchFailed} fetch failed`} color="warning" />}
                                                 {notFound > 0 && <StatusChip label={`${notFound} not found`} color="error" />}
                                                 {nonAcademic > 0 && <StatusChip label={`${nonAcademic} non-academic`} color="warning" />}
                                             </>

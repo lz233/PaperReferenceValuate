@@ -47,7 +47,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="max-w-6xl">
+    <div>
       <h1 className="text-4xl font-normal mb-8">Settings</h1>
 
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl mb-4">
