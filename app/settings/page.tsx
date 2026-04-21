@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/button';
 import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY, getVerifyConcurrency, setVerifyConcurrency } from '@/lib/settings';
 import type { LlmSettings } from '@/lib/model';
+import { ExternalLink } from 'lucide-react';
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<LlmSettings>(() => getLlmSettings());
@@ -95,7 +96,16 @@ export default function SettingsPage() {
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl">
         <h2 className="text-xl font-medium">LLM Configuration</h2>
         <p className="text-sm text-md-on-surface-variant">
-          Configure endpoint URL, API key, and default model.
+          Configure endpoint URL, API key, and default model. Get your API key from{' '}
+          <a
+            href="https://ollama.com/signin"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-md-primary hover:underline inline-flex items-center gap-1"
+          >
+            Ollama <ExternalLink className="w-3 h-3" />
+          </a>
+          .
         </p>
 
         <div className="space-y-4">
@@ -158,7 +168,16 @@ export default function SettingsPage() {
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl mt-4">
         <h2 className="text-xl font-medium">Jina AI</h2>
         <p className="text-sm text-md-on-surface-variant">
-          API key for Jina Reader (web page fetching).
+          API key for Jina Reader (web page fetching). Get your API key from{' '}
+          <a
+            href="https://jina.ai/api-dashboard?login=true"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-md-primary hover:underline inline-flex items-center gap-1"
+          >
+            Jina AI <ExternalLink className="w-3 h-3" />
+          </a>
+          .
         </p>
 
         <div className="space-y-1.5">
