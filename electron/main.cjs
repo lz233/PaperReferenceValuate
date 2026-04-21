@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const http = require('http');
 const path = require('path');
 
@@ -141,6 +141,13 @@ function createMainWindow(rendererUrl) {
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   }
 }
+
+ipcMain.on('toggle-devtools', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win) {
+    win.webContents.toggleDevTools();
+  }
+});
 
 app.whenReady().then(() => {
   startInternalProxy();

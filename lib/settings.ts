@@ -76,6 +76,7 @@ export function getDebugMode(): boolean {
 export function setDebugMode(value: boolean): void {
     if (typeof window !== 'undefined') {
         localStorage.setItem(DEBUG_KEY, String(value));
+        window.dispatchEvent(new Event('debug-mode-changed'));
     }
 }
 

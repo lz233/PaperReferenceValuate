@@ -299,18 +299,18 @@ export default function FilePage({
                                 <Checkbox
                                     label="Only show not found"
                                     checked={showNotFoundOnly}
-                                    onChange={() => setShowNotFoundOnly(!showNotFoundOnly)}
+                                    onChange={() => { setShowNotFoundOnly(!showNotFoundOnly); setShowNonAcademicOnly(false); }}
                                 />
                                 <Checkbox
                                     label="Only show non-academic"
                                     checked={showNonAcademicOnly}
-                                    onChange={() => setShowNonAcademicOnly(!showNonAcademicOnly)}
+                                    onChange={() => { setShowNonAcademicOnly(!showNonAcademicOnly); setShowNotFoundOnly(false); }}
                                 />
                             </div>
                             <div className="space-y-3">
                                 {references.filter(ref => {
-                                    if (showNotFoundOnly && ref.existsOnWeb !== false) return false;
-                                    if (showNonAcademicOnly && ref.isAcademicSource === true) return false;
+                                    if (showNotFoundOnly && (ref.existsOnWeb === true && ref.fetchSuccess === true)) return false;
+                                    if (showNonAcademicOnly && (ref.existsOnWeb === false || ref.isAcademicSource === true)) return false;
                                     return true;
                                 }).map((ref) => {
                                     const link = getReferenceLink(ref);
