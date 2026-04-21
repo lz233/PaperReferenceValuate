@@ -2,16 +2,29 @@
 
 import { Button } from "@/components/button";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { createTask } from "@/lib/storage";
+import { useRef, useState, useEffect } from "react";
+import { createTask, getAllTasks } from "@/lib/storage";
+import type { Task } from "@/lib/model";
+import { FolderOpen, Calendar, FileText, ArrowRight } from "lucide-react";
+import { formatDate } from "@/lib/utils";
 
 export default function HomePage() {
   const router = useRouter();
   const folderInputRef = useRef<HTMLInputElement>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [latestTask, setLatestTask] = useState<Task | null>(null);
+
+  useEffect(() => {
+    getAllTasks().then((tasks) => {
+      if (tasks.length > 0) {
+        const sorted = tasks.sort((a, b) => b.createdAt - a.createdAt);
+        setLatestTask(sorted[0]);
+      }
+    });
+  }, []);
 
   const handleAddTask = () => {
-    // 触发文件夹选择
+    // Trigger folder selection
     folderInputRef.current?.click();
   };
 
@@ -22,28 +35,28 @@ export default function HomePage() {
     setIsLoading(true);
 
     try {
-      // 过滤出 PDF 文件
+      // Filter for PDF files
       const pdfFiles = Array.from(files).filter(
         file => file.type === 'application/pdf'
       );
 
       if (pdfFiles.length === 0) {
-        alert('所选文件夹中没有找到 PDF 文件');
+        alert('No PDF files found in the selected folder');
         setIsLoading(false);
         return;
       }
 
-      // 使用文件夹名称作为任务名称
-      const folderName = pdfFiles[0].webkitRelativePath.split('/')[0] || '新任务';
+      // Use folder name as the task name
+      const folderName = pdfFiles[0].webkitRelativePath.split('/')[0] || 'New Task';
 
-      // 创建任务并存储文件
+      // Create task and store files
       const taskId = await createTask(folderName, pdfFiles);
 
-      // 跳转到任务页面
+      // Navigate to the task page
       router.push(`/task/${taskId}`);
     } catch (error) {
-      console.error('创建任务失败:', error);
-      alert('创建任务失败，请重试');
+      console.error('Failed to create task:', error);
+      alert('Failed to create task. Please try again.');
       setIsLoading(false);
     }
   };
@@ -56,10 +69,10 @@ export default function HomePage() {
         onClick={handleAddTask}
         disabled={isLoading}
       >
-        {isLoading ? '处理中...' : '+ Add New Task'}
+        {isLoading ? 'Processing...' : '+ Add New Task'}
       </Button>
       
-      {/* 隐藏的文件夹输入 */}
+      {/* Hidden folder input */}
       <input
         ref={folderInputRef}
         type="file"
@@ -70,6 +83,37 @@ export default function HomePage() {
         style={{ display: 'none' }}
         onChange={handleFolderSelect}
       />
+
+      {/* Quick Start */}
+      {latestTask && (
+        <div className="mt-12">
+          <h2 className="text-xl font-medium mb-4 text-md-on-surface-variant">Quick Start</h2>
+          <div
+            className="border border-md-outline-variant rounded-lg p-6 hover:bg-md-surface-container-low cursor-pointer transition-colors"
+            onClick={() => router.push(`/task/${latestTask.id}`)}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-start gap-4 flex-1 min-w-0">
+                <FolderOpen className="w-8 h-8 text-md-primary mt-1 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg font-medium mb-1">{latestTask.name}</h3>
+                  <div className="flex items-center gap-4 text-sm text-md-on-surface-variant">
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4" />
+                      <span>{formatDate(latestTask.createdAt)}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <FileText className="w-4 h-4" />
+                      <span>{latestTask.fileIds.length} files</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <ArrowRight className="w-5 h-5 text-md-on-surface-variant shrink-0 ml-4" />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
