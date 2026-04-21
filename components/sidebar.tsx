@@ -25,7 +25,10 @@ function isTabPath(path: string): path is TabPath {
 
 export function Sidebar() {
     const pathname = usePathname();
-    const [debugMode, setDebugMode] = useState(false);
+    const [debugMode, setDebugMode] = useState(() => {
+        if (typeof window === 'undefined') return false;
+        return getDebugMode();
+    });
 
     const getSavedTab = (): TabPath => {
         if (typeof window === "undefined") {
@@ -44,8 +47,6 @@ export function Sidebar() {
     }, [pathname]);
 
     useEffect(() => {
-        setDebugMode(getDebugMode());
-
         const handleStorageChange = () => {
             setDebugMode(getDebugMode());
         };
