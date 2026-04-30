@@ -83,8 +83,8 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    checkServices();
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    checkServices();
   }, [checkServices]);
 
   const handleAddTask = () => {
