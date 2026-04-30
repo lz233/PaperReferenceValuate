@@ -1,5 +1,5 @@
 import type { Message } from 'ollama/browser';
-import { createOllamaClient, dispatchToolCall, webFetchToolSchema } from './llm';
+import { createOllamaClient, dispatchToolCall, jinaWebFetchToolSchema } from './llm';
 import { getLlmSettings } from './settings';
 import type { ChatMessage } from './model';
 
@@ -21,7 +21,7 @@ export async function sendMessage(
     const response = await ollamaClient.chat({
         model: selectedModel,
         messages: ollamaMessages,
-        tools: [webFetchToolSchema],
+        tools: [jinaWebFetchToolSchema],
         format: 'json',
     });
 

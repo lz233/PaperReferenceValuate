@@ -1,6 +1,6 @@
 import { Ollama } from 'ollama/browser';
 import type { Tool, Message } from 'ollama/browser';
-import { getLlmSettings, getJinaApiKey } from './settings';
+import { getLlmSettings, getJinaApiKey, getExaApiKey } from './settings';
 import type { LlmSettings } from './model';
 import * as cheerio from 'cheerio';
 
@@ -48,10 +48,10 @@ function extractBodyTextFromHtml(html: string): string {
 
 // ── Tool Schemas (plain JSON, following official Ollama docs) ─────────────────
 
-export const webFetchToolSchema: Tool = {
+export const jinaWebFetchToolSchema: Tool = {
     type: 'function',
     function: {
-        name: 'webFetch',
+        name: 'jinaWebFetch',
         description: 'Fetch any web page and return its content in clean Markdown format via Jina Reader API.',
         parameters: {
             type: 'object',
@@ -63,11 +63,41 @@ export const webFetchToolSchema: Tool = {
     },
 };
 
-export const webSearchToolSchema: Tool = {
+export const exaWebFetchToolSchema: Tool = {
     type: 'function',
     function: {
-        name: 'webSearch',
+        name: 'exaWebFetch',
+        description: 'Fetch web page contents via Exa API. Returns a compact text extraction of the page.',
+        parameters: {
+            type: 'object',
+            required: ['url'],
+            properties: {
+                url: { type: 'string', description: 'The full URL of the web page to fetch' },
+            },
+        },
+    },
+};
+
+export const jinaWebSearchToolSchema: Tool = {
+    type: 'function',
+    function: {
+        name: 'jinaWebSearch',
         description: 'Search the web with a query via Jina Search API. Returns a JSON object with a "results" array.',
+        parameters: {
+            type: 'object',
+            required: ['query'],
+            properties: {
+                query: { type: 'string', description: 'The search query' },
+            },
+        },
+    },
+};
+
+export const exaWebSearchToolSchema: Tool = {
+    type: 'function',
+    function: {
+        name: 'exaWebSearch',
+        description: 'Search for research papers and academic content via Exa Search API. Returns a JSON object with a "results" array.',
         parameters: {
             type: 'object',
             required: ['query'],
@@ -110,7 +140,7 @@ export const googleScholarToolSchema: Tool = {
 
 // ── Tool Implementations ─────────────────────────────────────────────────────
 
-export async function executeWebFetch(url: string): Promise<string> {
+export async function executeJinaWebFetch(url: string): Promise<string> {
     try {
         const response = await fetch(`https://r.jina.ai/${url}`, {
             headers: {
@@ -134,6 +164,49 @@ export async function executeWebFetch(url: string): Promise<string> {
     }
 }
 
+export async function executeExaWebFetch(url: string): Promise<string> {
+    try {
+        const response = await fetch('https://api.exa.ai/contents', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': getExaApiKey(),
+            },
+            body: JSON.stringify({
+                urls: [url],
+                text: {
+                    maxCharacters: 20000,
+                    verbosity: 'compact',
+                },
+            }),
+        });
+
+        if (!response.ok) {
+            return `Error: Exa returned HTTP ${response.status} for ${url}`;
+        }
+
+        const json = await response.json();
+
+        if (!json.results || !Array.isArray(json.results) || json.results.length === 0) {
+            return `Error: No content returned for ${url}`;
+        }
+
+        const page = json.results[0];
+        const title = page.title ?? '';
+        const text = page.text ?? '';
+
+        if (!text.trim()) {
+            return `Error: No content returned for ${url}`;
+        }
+
+        return `# ${title}\n\n${text}`;
+    } catch (error) {
+        return `Error: Failed to fetch ${url} via Exa - ${error instanceof Error ? error.message : String(error)}`;
+    }
+}
+
+
+
 export async function executeProxyWebFetch(url: string): Promise<string> {
     try {
         const proxyUrl = `http://127.0.0.1:38124/fetch?url=${encodeURIComponent(url)}`;
@@ -154,7 +227,7 @@ export async function executeProxyWebFetch(url: string): Promise<string> {
     }
 }
 
-export async function executeWebSearch(query: string): Promise<string> {
+export async function executeJinaWebSearch(query: string): Promise<string> {
     try {
         const response = await fetch(`https://s.jina.ai/?q=${encodeURIComponent(query)}`, {
             headers: {
@@ -184,6 +257,49 @@ export async function executeWebSearch(query: string): Promise<string> {
         return JSON.stringify({ results });
     } catch (error) {
         return JSON.stringify({ results: [], error: `Failed to search "${query}" via Jina Search - ${error instanceof Error ? error.message : String(error)}` });
+    }
+}
+
+
+export async function executeExaWebSearch(query: string): Promise<string> {
+    try {
+        const response = await fetch('https://api.exa.ai/search', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': getExaApiKey(),
+            },
+            body: JSON.stringify({
+                query,
+                category: 'research paper',
+                numResults: 10,
+                type: 'auto',
+                contents: {
+                    highlights: true,
+                },
+            }),
+        });
+
+        if (!response.ok) {
+            return JSON.stringify({ results: [], error: `Exa Search returned HTTP ${response.status} for query "${query}"` });
+        }
+
+        const json = await response.json();
+
+        if (!json.results || !Array.isArray(json.results) || json.results.length === 0) {
+            return JSON.stringify({ results: [], error: `No results returned for query "${query}"` });
+        }
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const results = json.results.map((item: any) => ({
+            title: item.title ?? '',
+            url: item.url ?? '',
+            description: (item.highlights ?? []).join('\n').slice(0, 500),
+        }));
+
+        return JSON.stringify({ results });
+    } catch (error) {
+        return JSON.stringify({ results: [], error: `Failed to search "${query}" via Exa Search - ${error instanceof Error ? error.message : String(error)}` });
     }
 }
 
@@ -289,10 +405,14 @@ export async function executeGoogleScholar(query: string): Promise<string> {
  */
 export async function dispatchToolCall(name: string, args: Record<string, string>): Promise<string> {
     switch (name) {
-        case 'webFetch':
-            return executeWebFetch(args.url);
-        case 'webSearch':
-            return executeWebSearch(args.query);
+        case 'jinaWebFetch':
+            return executeJinaWebFetch(args.url);
+        case 'exaWebFetch':
+            return executeExaWebFetch(args.url);
+        case 'jinaWebSearch':
+            return executeJinaWebSearch(args.query);
+        case 'exaWebSearch':
+            return executeExaWebSearch(args.query);
         case 'DOIMetadata':
             return executeDOIMetadata(args.doi);
         case 'googleScholarTool':

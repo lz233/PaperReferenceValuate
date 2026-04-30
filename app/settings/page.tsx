@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY, getVerifyConcurrency, setVerifyConcurrency } from '@/lib/settings';
+import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY, getExaApiKey, saveExaApiKey, DEFAULT_EXA_API_KEY, getVerifyConcurrency, setVerifyConcurrency } from '@/lib/settings';
 import type { LlmSettings } from '@/lib/model';
 import { ExternalLink } from 'lucide-react';
 
@@ -14,6 +14,8 @@ export default function SettingsPage() {
   const [message, setMessage] = useState('');
   const [jinaKey, setJinaKey] = useState(() => getJinaApiKey());
   const [jinaMessage, setJinaMessage] = useState('');
+  const [exaKey, setExaKey] = useState(() => getExaApiKey());
+  const [exaMessage, setExaMessage] = useState('');
 
   const handleDebugToggle = () => {
     const next = !debug;
@@ -199,6 +201,43 @@ export default function SettingsPage() {
             Reset Default
           </Button>
           {jinaMessage && <span className="text-sm text-md-tertiary">{jinaMessage}</span>}
+        </div>
+      </div>
+
+      <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl mt-4">
+        <h2 className="text-xl font-medium">Exa AI</h2>
+        <p className="text-sm text-md-on-surface-variant">
+          API key for Exa (web search and content fetching). Get your API key from{' '}
+          <a
+            href="https://dashboard.exa.ai/api-keys"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-md-primary hover:underline inline-flex items-center gap-1"
+          >
+            Exa AI <ExternalLink className="w-3 h-3" />
+          </a>
+          .
+        </p>
+
+        <div className="space-y-1.5">
+          <label className="text-sm text-md-on-surface-variant">API Key</label>
+          <input
+            type="text"
+            value={exaKey}
+            onChange={(e) => { setExaKey(e.target.value); setExaMessage(''); }}
+            placeholder={DEFAULT_EXA_API_KEY}
+            className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
+          />
+        </div>
+
+        <div className="flex items-center gap-3">
+          <Button variant="primary" onClick={() => { const saved = saveExaApiKey(exaKey); setExaKey(saved); setExaMessage('Saved'); }}>
+            Save
+          </Button>
+          <Button variant="secondary" onClick={() => { const reset = saveExaApiKey(DEFAULT_EXA_API_KEY); setExaKey(reset); setExaMessage('Reset to default'); }}>
+            Reset Default
+          </Button>
+          {exaMessage && <span className="text-sm text-md-tertiary">{exaMessage}</span>}
         </div>
       </div>
     </div>

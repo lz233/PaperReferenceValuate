@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib';
 import type { PDFPage } from 'pdf-lib';
 import type { ParsedReference } from './model';
 import { getDebugMode, getLlmSettings, getVerifyConcurrency } from './settings';
-import { createOllamaClient, dispatchToolCall, executeDOIMetadata, executeWebFetch, webFetchToolSchema, webSearchToolSchema } from './llm';
+import { createOllamaClient, dispatchToolCall, exaWebSearchToolSchema, executeDOIMetadata, executeExaWebFetch, executeJinaWebFetch, jinaWebSearchToolSchema } from './llm';
 
 const ReferenceSchema = z.array(
     z.object({
@@ -224,7 +224,7 @@ export async function verifyReferenceExistenceByWebFetch(
     const selectedModel = model?.trim() || llmSettings.analyzeModel;
 
     try {
-        const toolResult = await executeWebFetch(reference.url);
+        const toolResult = await executeExaWebFetch(reference.url);
 
         const messages: Message[] = [
             {
@@ -232,7 +232,7 @@ export async function verifyReferenceExistenceByWebFetch(
                 content: `You are a paper existence verifier. In this step, you must make a preliminary existence judgment strictly from the tool result provided.
 
 MANDATORY RULES — you must follow all of them without exception:
-1. You MUST decide whether the SPECIFIC reference likely exists based only on webFetch output. If the output describes a completely different paper, your verdict must be NOT_FOUND.
+1. You MUST decide whether the SPECIFIC reference likely exists based only on jinaWebFetch output. If the output describes a completely different paper, your verdict must be NOT_FOUND.
 2. You MUST also judge whether the source is a serious academic venue (peer-reviewed journal, conference, preprint server, university press, etc.) or a non-academic source (blog, news, Wikipedia, personal website, etc.).
 3. Include: (a) a one-line preliminary existence verdict, (b) concise supporting evidence, and (c) an academic source verdict.
 4. Title matching can be flexible: if the title on the fetched page differs from the reference title due to translation between languages (e.g., Chinese to English or vice versa), abbreviations, subtitle variations, or formatting, it MUST still be considered a valid match (FOUND). Do not reject for translation differences.
@@ -261,11 +261,11 @@ Journal: ${reference.journal}`,
             {
                 role: 'assistant',
                 content: '',
-                tool_calls: [{ function: { name: 'webFetch', arguments: { url: reference.url } } }]
+                tool_calls: [{ function: { name: 'exaWebFetch', arguments: { url: reference.url } } }]
             },
             {
                 role: 'tool',
-                tool_name: 'webFetch',
+                tool_name: 'exaWebFetch',
                 content: toolResult
             }
         ];
@@ -411,7 +411,7 @@ Journal: ${reference.journal ?? ''}`,
         const response = await ollamaClient.chat({
             model: selectedModel,
             messages,
-            tools: [webSearchToolSchema],
+            tools: [exaWebSearchToolSchema],
         });
 
         messages.push(response.message);

@@ -64,6 +64,24 @@ export function saveJinaApiKey(key: string): string {
     return normalized;
 }
 
+// ── Exa AI ───────────────────────────────────────────────────────────────────
+
+const EXA_API_KEY_KEY = 'exa-api-key';
+export const DEFAULT_EXA_API_KEY = '1ee8a68c-01ac-422a-9224-5ae175b7b156';
+
+export function getExaApiKey(): string {
+    if (typeof window === 'undefined') return DEFAULT_EXA_API_KEY;
+    return localStorage.getItem(EXA_API_KEY_KEY)?.trim() || DEFAULT_EXA_API_KEY;
+}
+
+export function saveExaApiKey(key: string): string {
+    const normalized = key.trim() || DEFAULT_EXA_API_KEY;
+    if (typeof window !== 'undefined') {
+        localStorage.setItem(EXA_API_KEY_KEY, normalized);
+    }
+    return normalized;
+}
+
 // ── General ───────────────────────────────────────────────────────────────────
 
 const DEBUG_KEY = 'debug-mode';
