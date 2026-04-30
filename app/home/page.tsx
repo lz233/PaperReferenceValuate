@@ -2,17 +2,76 @@
 
 import { Button } from "@/components/button";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import { createTask, getAllTasks } from "@/lib/storage";
 import type { Task } from "@/lib/model";
-import { FolderOpen, Calendar, FileText, ArrowRight } from "lucide-react";
+import { FolderOpen, Calendar, FileText, ArrowRight, RefreshCw } from "lucide-react";
 import { formatDate } from "@/lib/utils";
+import { getLlmSettings } from "@/lib/settings";
+
+interface ServiceStatus {
+  name: string;
+  latency: number | null; // ms, null = checking
+  error: boolean;
+}
+
+async function pingService(url: string): Promise<{ latency: number; error: boolean }> {
+  const start = performance.now();
+  try {
+    await fetch(url, { method: 'HEAD', mode: 'no-cors' });
+    return { latency: Math.round(performance.now() - start), error: false };
+  } catch {
+    return { latency: Math.round(performance.now() - start), error: true };
+  }
+}
+
+function getLatencyColor(latency: number | null, error: boolean): string {
+  if (error) return 'bg-md-outline-variant';
+  if (latency === null) return 'bg-md-outline-variant animate-pulse';
+  if (latency < 300) return 'bg-md-tertiary';
+  if (latency < 1000) return 'bg-amber-500';
+  return 'bg-md-error';
+}
+
+function getLatencyText(latency: number | null, error: boolean): string {
+  if (error) return 'Unreachable';
+  if (latency === null) return 'Checking...';
+  return `${latency} ms`;
+}
 
 export default function HomePage() {
   const router = useRouter();
   const folderInputRef = useRef<HTMLInputElement>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [latestTask, setLatestTask] = useState<Task | null>(null);
+  const [services, setServices] = useState<ServiceStatus[]>([
+    { name: 'LLM', latency: null, error: false },
+    { name: 'Jina AI', latency: null, error: false },
+    { name: 'Exa AI', latency: null, error: false },
+  ]);
+
+  const checkServices = useCallback(async () => {
+    const llmSettings = getLlmSettings();
+
+    setServices([
+      { name: 'LLM', latency: null, error: false },
+      { name: 'Jina AI', latency: null, error: false },
+      { name: 'Exa AI', latency: null, error: false },
+    ]);
+
+    const targets = [
+      { name: 'LLM', url: llmSettings.baseURL },
+      { name: 'Jina AI', url: 'https://jina.ai' },
+      { name: 'Exa AI', url: 'https://exa.ai' },
+    ];
+
+    for (const target of targets) {
+      const result = await pingService(target.url);
+      setServices(prev =>
+        prev.map(s => s.name === target.name ? { ...s, latency: result.latency, error: result.error } : s)
+      );
+    }
+  }, []);
 
   useEffect(() => {
     getAllTasks().then((tasks) => {
@@ -21,7 +80,8 @@ export default function HomePage() {
         setLatestTask(sorted[0]);
       }
     });
-  }, []);
+    checkServices();
+  }, [checkServices]);
 
   const handleAddTask = () => {
     // Trigger folder selection
@@ -83,6 +143,36 @@ export default function HomePage() {
         style={{ display: 'none' }}
         onChange={handleFolderSelect}
       />
+
+      {/* System Status */}
+      <div className="mt-12">
+        <div className="flex items-center gap-3 mb-4">
+          <h2 className="text-xl font-medium text-md-on-surface-variant">System Status</h2>
+          <button
+            onClick={checkServices}
+            className="p-1.5 rounded-lg hover:bg-md-surface-container-high transition-colors text-md-on-surface-variant"
+            title="Refresh"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="flex gap-4">
+          {services.map((service) => (
+            <div
+              key={service.name}
+              className="flex items-center gap-3 border border-md-outline-variant rounded-lg px-5 py-3 min-w-[180px]"
+            >
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${getLatencyColor(service.latency, service.error)}`} />
+              <div className="flex flex-col">
+                <span className="text-sm font-medium">{service.name}</span>
+                <span className={`text-xs ${service.error ? 'text-red-400' : 'text-md-on-surface-variant'}`}>
+                  {getLatencyText(service.latency, service.error)}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* Quick Start */}
       {latestTask && (
