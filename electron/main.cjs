@@ -7,74 +7,7 @@ const devRendererUrl = process.env.ELECTRON_START_URL || 'http://localhost:3000'
 const host = '127.0.0.1';
 const port = Number(process.env.ELECTRON_PORT || 38123);
 let nextServer;
-let proxyServer;
 
-function startInternalProxy() {
-  proxyServer = http.createServer((req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204);
-      return res.end();
-    }
-
-    if (req.url.startsWith('/fetch')) {
-      const urlParam = new URL(req.url, `http://${req.headers.host}`).searchParams.get('url');
-      if (!urlParam) {
-        res.writeHead(400);
-        return res.end('Missing url parameter');
-      }
-
-      const bw = new BrowserWindow({
-        show: false,
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true,
-          webSecurity: false,
-          sandbox: false,
-          javascript: true
-        }
-      });
-
-      bw.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
-        details.requestHeaders['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36';
-        callback({ cancel: false, requestHeaders: details.requestHeaders });
-      });
-
-      bw.loadURL(urlParam);
-
-      bw.webContents.once('did-finish-load', async () => {
-        try {
-          const html = await bw.webContents.executeJavaScript('document.documentElement.outerHTML');
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(html);
-        } catch (err) {
-          if (!res.headersSent) {
-            res.writeHead(500);
-            res.end('Failed to extract HTML');
-          }
-        } finally {
-          if (!bw.isDestroyed()) bw.destroy();
-        }
-      });
-
-      bw.webContents.once('did-fail-load', () => {
-        if (!res.headersSent) {
-            res.writeHead(500);
-            res.end('Failed to load URL');
-        }
-        if (!bw.isDestroyed()) bw.destroy();
-      });
-    } else {
-      res.writeHead(404);
-      res.end('Not found');
-    }
-  });
-
-  proxyServer.listen(38124, '127.0.0.1', () => {
-    console.log('Internal Electron Proxy listening on 127.0.0.1:38124');
-  });
-}
 
 async function startBundledNextServer() {
   const next = require('next');
@@ -150,7 +83,6 @@ ipcMain.on('toggle-devtools', (event) => {
 });
 
 app.whenReady().then(() => {
-  startInternalProxy();
   const readyRendererUrl = isDev
     ? Promise.resolve(devRendererUrl)
     : startBundledNextServer();
@@ -176,10 +108,6 @@ app.on('window-all-closed', () => {
   if (nextServer) {
     nextServer.close();
     nextServer = null;
-  }
-  if (proxyServer) {
-    proxyServer.close();
-    proxyServer = null;
   }
 
   if (process.platform !== 'darwin') {

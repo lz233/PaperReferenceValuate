@@ -2,7 +2,7 @@ import { Ollama } from 'ollama/browser';
 import type { Tool, Message } from 'ollama/browser';
 import { getLlmSettings, getJinaApiKey, getExaApiKey } from './settings';
 import type { LlmSettings } from './model';
-import * as cheerio from 'cheerio';
+
 
 // ── Ollama Client Factory ────────────────────────────────────────────────────
 
@@ -15,36 +15,7 @@ export function createOllamaClient(settings: LlmSettings = getLlmSettings()): Ol
     });
 }
 
-// ── HTML Extraction Helper ───────────────────────────────────────────────────
 
-function extractBodyTextFromHtml(html: string): string {
-    const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-    const bodyOrFullHtml = bodyMatch ? bodyMatch[1] : html;
-
-    const withoutNoiseTags = bodyOrFullHtml
-        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
-        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
-        .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ')
-        .replace(/<(nav|header|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
-
-    const withLineBreakHints = withoutNoiseTags
-        .replace(/<(br|\/p|\/div|\/li|\/h[1-6])\s*\/?>/gi, '\n');
-
-    const plainText = withLineBreakHints
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/gi, ' ')
-        .replace(/&amp;/gi, '&')
-        .replace(/&lt;/gi, '<')
-        .replace(/&gt;/gi, '>')
-        .replace(/&#39;/gi, "'")
-        .replace(/&quot;/gi, '"')
-        .replace(/\r/g, ' ')
-        .replace(/\n{3,}/g, '\n\n')
-        .replace(/[ \t]{2,}/g, ' ')
-        .trim();
-
-    return plainText;
-}
 
 // ── Tool Schemas (plain JSON, following official Ollama docs) ─────────────────
 
@@ -123,20 +94,7 @@ export const doiMetadataToolSchema: Tool = {
     },
 };
 
-export const googleScholarToolSchema: Tool = {
-    type: 'function',
-    function: {
-        name: 'googleScholarTool',
-        description: 'Query Google Scholar with a paper title or keywords to find academic papers.',
-        parameters: {
-            type: 'object',
-            required: ['query'],
-            properties: {
-                query: { type: 'string', description: 'The search query, usually a paper title or keywords' },
-            },
-        },
-    },
-};
+
 
 // ── Tool Implementations ─────────────────────────────────────────────────────
 
@@ -206,26 +164,6 @@ export async function executeExaWebFetch(url: string): Promise<string> {
 }
 
 
-
-export async function executeProxyWebFetch(url: string): Promise<string> {
-    try {
-        const proxyUrl = `http://127.0.0.1:38124/fetch?url=${encodeURIComponent(url)}`;
-        const response = await fetch(proxyUrl);
-        if (!response.ok) {
-            return `Error: Received status ${response.status} when fetching ${url} via electron proxy`;
-        }
-        const html = await response.text();
-        const bodyText = extractBodyTextFromHtml(html);
-
-        if (!bodyText) {
-            return `Error: No readable body text found for ${url}`;
-        }
-
-        return bodyText;
-    } catch (error) {
-        return `Error: Failed to fetch ${url} - ${error instanceof Error ? error.message : String(error)}`;
-    }
-}
 
 export async function executeJinaWebSearch(query: string): Promise<string> {
     try {
@@ -348,55 +286,7 @@ export async function executeDOIMetadata(doi: string): Promise<string> {
     }
 }
 
-export async function executeGoogleScholar(query: string): Promise<string> {
-    try {
-        const targetUrl = `https://scholar.google.com/scholar?hl=en&q=${encodeURIComponent(query)}`;
-        const proxyUrl = `http://127.0.0.1:38124/fetch?url=${encodeURIComponent(targetUrl)}`;
-        const response = await fetch(proxyUrl);
 
-        if (!response.ok) {
-            console.error(`Google Scholar fetch failed with status: ${response.status}`);
-            return JSON.stringify([]);
-        }
-
-        const html = await response.text();
-        const $ = cheerio.load(html);
-        const results: { title: string; url?: string; authorsAndVenue?: string; snippet?: string; }[] = [];
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        $('.gs_ri').slice(0, 5).each((_: any, el: any) => {
-            const titleEl = $(el).find('.gs_rt a');
-            const titleStrEl = $(el).find('.gs_rt');
-
-            let title = '';
-            let url = '';
-
-            if (titleEl.length > 0) {
-                title = titleEl.text().trim();
-                url = titleEl.attr('href') || '';
-            } else if (titleStrEl.length > 0) {
-                title = titleStrEl.text().trim();
-            }
-
-            if (!title) return;
-
-            const authorsAndVenue = $(el).find('.gs_a').text().replace(/\s+/g, ' ').trim();
-            const snippet = $(el).find('.gs_rs').text().replace(/\s+/g, ' ').trim();
-
-            results.push({
-                title,
-                url: url || undefined,
-                authorsAndVenue: authorsAndVenue || undefined,
-                snippet: snippet || undefined,
-            });
-        });
-
-        return JSON.stringify(results);
-    } catch (error) {
-        console.error('Google Scholar Tool error:', error);
-        return JSON.stringify([]);
-    }
-}
 
 // ── Tool Dispatcher ──────────────────────────────────────────────────────────
 
@@ -415,8 +305,6 @@ export async function dispatchToolCall(name: string, args: Record<string, string
             return executeExaWebSearch(args.query);
         case 'DOIMetadata':
             return executeDOIMetadata(args.doi);
-        case 'googleScholarTool':
-            return executeGoogleScholar(args.query);
         default:
             return `Unknown tool: ${name}`;
     }

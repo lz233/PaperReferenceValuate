@@ -89,12 +89,14 @@ export function Sidebar() {
             >
                 <History className="w-5 h-5 text-md-on-surface" />
             </Link>
-            <Link
-                href="/playground"
-                className={`w-10 h-10 rounded-lg flex items-center justify-center hover:${activeTab === "/playground" ? "bg-md-surface-container-highest" : "bg-md-surface-container-high"} transition-colors ${activeTab === "/playground" ? "bg-md-surface-container-highest" : ""}`}
-            >
-                <FlaskConical className="w-5 h-5 text-md-on-surface" />
-            </Link>
+            {debugMode && (
+                <Link
+                    href="/playground"
+                    className={`w-10 h-10 rounded-lg flex items-center justify-center hover:${activeTab === "/playground" ? "bg-md-surface-container-highest" : "bg-md-surface-container-high"} transition-colors ${activeTab === "/playground" ? "bg-md-surface-container-highest" : ""}`}
+                >
+                    <FlaskConical className="w-5 h-5 text-md-on-surface" />
+                </Link>
+            )}
             {debugMode && (
                 <button
                     onClick={handleOpenDevTools}

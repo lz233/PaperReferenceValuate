@@ -80,7 +80,11 @@ export default function HomePage() {
         setLatestTask(sorted[0]);
       }
     });
+  }, []);
+
+  useEffect(() => {
     checkServices();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
   }, [checkServices]);
 
   const handleAddTask = () => {
