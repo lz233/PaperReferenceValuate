@@ -2,14 +2,16 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY, getExaApiKey, saveExaApiKey, DEFAULT_EXA_API_KEY, getVerifyConcurrency, setVerifyConcurrency } from '@/lib/settings';
+import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY, getExaApiKey, saveExaApiKey, DEFAULT_EXA_API_KEY, getVerifyConcurrency, setVerifyConcurrency, getServiceProvider, setServiceProvider, SERVICE_PROVIDERS } from '@/lib/settings';
 import type { LlmSettings } from '@/lib/model';
+import type { ServiceProvider } from '@/lib/settings';
 import { ExternalLink } from 'lucide-react';
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<LlmSettings>(() => getLlmSettings());
   const [debug, setDebug] = useState(() => getDebugMode());
   const [concurrency, setConcurrency] = useState(() => getVerifyConcurrency());
+  const [provider, setProvider] = useState<ServiceProvider>(() => getServiceProvider());
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [jinaKey, setJinaKey] = useState(() => getJinaApiKey());
@@ -29,6 +31,12 @@ export default function SettingsPage() {
     if (val > 20) val = 20;
     setConcurrency(val);
     setVerifyConcurrency(val);
+  };
+
+  const handleProviderChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value as ServiceProvider;
+    setProvider(val);
+    setServiceProvider(val);
   };
 
   const handleChange = (field: keyof LlmSettings, value: string) => {
@@ -92,6 +100,24 @@ export default function SettingsPage() {
             onChange={handleConcurrencyChange}
             className="w-20 rounded-lg border border-md-outline-variant bg-md-surface px-3 py-1.5 text-sm text-center text-md-on-surface focus:outline-none focus:border-md-primary"
           />
+        </div>
+
+        <hr className="border-md-outline-variant/30" />
+
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">Service Provider</p>
+            <p className="text-xs text-md-on-surface-variant">Web search and page fetching service used for reference verification.</p>
+          </div>
+          <select
+            value={provider}
+            onChange={handleProviderChange}
+            className="rounded-lg border border-md-outline-variant bg-md-surface px-3 py-1.5 text-sm text-md-on-surface focus:outline-none focus:border-md-primary cursor-pointer"
+          >
+            {SERVICE_PROVIDERS.map((sp) => (
+              <option key={sp.value} value={sp.value}>{sp.label}</option>
+            ))}
+          </select>
         </div>
       </div>
 

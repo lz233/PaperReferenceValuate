@@ -84,6 +84,28 @@ export function saveExaApiKey(key: string): string {
 
 // ── General ───────────────────────────────────────────────────────────────────
 
+export type ServiceProvider = 'jina' | 'exa';
+export const SERVICE_PROVIDERS: { value: ServiceProvider; label: string }[] = [
+    { value: 'jina', label: 'Jina AI' },
+    { value: 'exa', label: 'Exa AI' },
+];
+export const DEFAULT_SERVICE_PROVIDER: ServiceProvider = 'exa';
+
+const SERVICE_PROVIDER_KEY = 'service-provider';
+
+export function getServiceProvider(): ServiceProvider {
+    if (typeof window === 'undefined') return DEFAULT_SERVICE_PROVIDER;
+    const val = localStorage.getItem(SERVICE_PROVIDER_KEY);
+    if (val === 'jina' || val === 'exa') return val;
+    return DEFAULT_SERVICE_PROVIDER;
+}
+
+export function setServiceProvider(provider: ServiceProvider): void {
+    if (typeof window !== 'undefined') {
+        localStorage.setItem(SERVICE_PROVIDER_KEY, provider);
+    }
+}
+
 const DEBUG_KEY = 'debug-mode';
 
 export function getDebugMode(): boolean {

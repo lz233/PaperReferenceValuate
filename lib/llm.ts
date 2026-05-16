@@ -1,7 +1,8 @@
 import { Ollama } from 'ollama/browser';
 import type { Tool, Message } from 'ollama/browser';
-import { getLlmSettings, getJinaApiKey, getExaApiKey } from './settings';
+import { getLlmSettings, getJinaApiKey, getExaApiKey, getServiceProvider } from './settings';
 import type { LlmSettings } from './model';
+import type { ServiceProvider } from './settings';
 
 
 // ── Ollama Client Factory ────────────────────────────────────────────────────
@@ -94,8 +95,47 @@ export const doiMetadataToolSchema: Tool = {
     },
 };
 
+// ── Provider-Aware Helpers ───────────────────────────────────────────────────
 
+/**
+ * Returns the correct web-fetch tool schema based on the active service provider.
+ */
+export function getWebFetchToolSchema(provider: ServiceProvider = getServiceProvider()): Tool {
+    switch (provider) {
+        case 'jina': return jinaWebFetchToolSchema;
+        case 'exa': return exaWebFetchToolSchema;
+    }
+}
 
+/**
+ * Returns the correct web-search tool schema based on the active service provider.
+ */
+export function getWebSearchToolSchema(provider: ServiceProvider = getServiceProvider()): Tool {
+    switch (provider) {
+        case 'jina': return jinaWebSearchToolSchema;
+        case 'exa': return exaWebSearchToolSchema;
+    }
+}
+
+/**
+ * Executes a web fetch using the active service provider.
+ */
+export async function executeWebFetch(url: string, provider: ServiceProvider = getServiceProvider()): Promise<string> {
+    switch (provider) {
+        case 'jina': return executeJinaWebFetch(url);
+        case 'exa': return executeExaWebFetch(url);
+    }
+}
+
+/**
+ * Returns the tool name for web-fetch based on the active service provider.
+ */
+export function getWebFetchToolName(provider: ServiceProvider = getServiceProvider()): string {
+    switch (provider) {
+        case 'jina': return 'jinaWebFetch';
+        case 'exa': return 'exaWebFetch';
+    }
+}
 // ── Tool Implementations ─────────────────────────────────────────────────────
 
 export async function executeJinaWebFetch(url: string): Promise<string> {
