@@ -208,6 +208,8 @@ export default function HomePage() {
           </div>
         </div>
       )}
+
+      <p className="mt-16 text-xs text-md-on-surface-variant/50 text-center">Pre-release version — for evaluation purposes only</p>
     </div>
   );
 }
