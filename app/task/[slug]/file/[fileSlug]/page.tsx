@@ -13,6 +13,7 @@ import { StatusChip } from '@/components/status-chip';
 import { useRouter } from 'next/navigation';
 import { formatFileSize } from '@/lib/utils';
 import { extractReferences, extractTextFromPDF, verifyReferencesInBackground } from '@/lib/pdfParser';
+import { getShowFoundComments } from '@/lib/settings';
 
 export default function FilePage({
     params
@@ -389,7 +390,7 @@ export default function FilePage({
                                                     }
                                                 </div>
                                             )}
-                                            {ref.existenceNote && (
+                                            {ref.existenceNote && (ref.existsOnWeb !== true || getShowFoundComments()) && (
                                                 <div className="ml-6 mt-2 mb-1">
                                                     <EditableStatusChip
                                                         value={ref.existenceNote}

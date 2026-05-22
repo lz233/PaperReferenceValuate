@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY, getExaApiKey, saveExaApiKey, DEFAULT_EXA_API_KEY, getVerifyConcurrency, setVerifyConcurrency, getServiceProvider, setServiceProvider, SERVICE_PROVIDERS } from '@/lib/settings';
+import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY, getExaApiKey, saveExaApiKey, DEFAULT_EXA_API_KEY, getVerifyConcurrency, setVerifyConcurrency, getServiceProvider, setServiceProvider, SERVICE_PROVIDERS, getShowFoundComments, setShowFoundComments } from '@/lib/settings';
 import type { LlmSettings } from '@/lib/model';
 import type { ServiceProvider } from '@/lib/settings';
 import { ExternalLink } from 'lucide-react';
@@ -12,6 +12,7 @@ export default function SettingsPage() {
   const [debug, setDebug] = useState(() => getDebugMode());
   const [concurrency, setConcurrency] = useState(() => getVerifyConcurrency());
   const [provider, setProvider] = useState<ServiceProvider>(() => getServiceProvider());
+  const [showFoundComments, setShowFoundCommentsState] = useState(() => getShowFoundComments());
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [jinaKey, setJinaKey] = useState(() => getJinaApiKey());
@@ -100,6 +101,33 @@ export default function SettingsPage() {
             onChange={handleConcurrencyChange}
             className="w-20 rounded-lg border border-md-outline-variant bg-md-surface px-3 py-1.5 text-sm text-center text-md-on-surface focus:outline-none focus:border-md-primary"
           />
+        </div>
+
+        <hr className="border-md-outline-variant/30" />
+
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">Show Comments for Found References</p>
+            <p className="text-xs text-md-on-surface-variant">Display verification comments even when a reference is confirmed to exist online.</p>
+          </div>
+          <button
+            role="switch"
+            aria-checked={showFoundComments}
+            onClick={() => {
+              const next = !showFoundComments;
+              setShowFoundCommentsState(next);
+              setShowFoundComments(next);
+            }}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none ${
+              showFoundComments ? 'bg-md-primary' : 'bg-md-outline-variant'
+            }`}
+          >
+            <span
+              className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                showFoundComments ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
         </div>
 
         <hr className="border-md-outline-variant/30" />

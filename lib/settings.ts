@@ -134,3 +134,16 @@ export function setVerifyConcurrency(value: number): void {
         localStorage.setItem(CONCURRENCY_KEY, String(value));
     }
 }
+
+const SHOW_FOUND_COMMENTS_KEY = 'show-found-comments';
+
+export function getShowFoundComments(): boolean {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem(SHOW_FOUND_COMMENTS_KEY) === 'true';
+}
+
+export function setShowFoundComments(value: boolean): void {
+    if (typeof window !== 'undefined') {
+        localStorage.setItem(SHOW_FOUND_COMMENTS_KEY, String(value));
+    }
+}
