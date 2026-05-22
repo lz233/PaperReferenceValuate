@@ -77,7 +77,7 @@ URL: ${reference.url}`,
     return ReferenceExistenceSchema.parse(parsed);
 }
 
-function extractReferencesSection(text: string): string {
+function extractReferencesSection(text: string, firstOrLastSection: 'first' | 'last' = 'first'): string {
     const normalized = text.replace(/\r\n/g, '\n');
     const lower = normalized.toLowerCase();
     const markers = [
@@ -89,12 +89,29 @@ function extractReferencesSection(text: string): string {
         'reference list',
     ];
 
-    const headingPattern = new RegExp(`(?:^|\\n)#*\\s*\\b(${markers.join('|')})\\b`, 'i');
-    let match = headingPattern.exec(lower);
+    const headingPattern = new RegExp(`(?:^|\\n)#*\\s*\\b(${markers.join('|')})\\b`, 'gi');
+    let match: RegExpExecArray | null = null;
+
+    if (firstOrLastSection === 'last') {
+        let m: RegExpExecArray | null;
+        while ((m = headingPattern.exec(lower)) !== null) {
+            match = m;
+        }
+    } else {
+        match = headingPattern.exec(lower);
+    }
 
     if (!match) {
-        const fallbackPattern = new RegExp(`\\b(${markers.join('|')})\\b`, 'i');
-        match = fallbackPattern.exec(lower);
+        const fallbackPattern = new RegExp(`\\b(${markers.join('|')})\\b`, 'gi');
+
+        if (firstOrLastSection === 'last') {
+            let m: RegExpExecArray | null;
+            while ((m = fallbackPattern.exec(lower)) !== null) {
+                match = m;
+            }
+        } else {
+            match = fallbackPattern.exec(lower);
+        }
     }
 
     if (!match) {
@@ -137,7 +154,7 @@ export async function extractReferences(
     const llmSettings = getLlmSettings();
     const ollama = createOllamaClient(llmSettings);
     const selectedModel = model?.trim() || llmSettings.extractModel;
-    const referencesText = extractReferencesSection(text);
+    const referencesText = extractReferencesSection(text, 'last');
     console.log('Extracted References Section Text: \n', referencesText);
 
     const response = await ollama.chat({
@@ -531,7 +548,7 @@ export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
             if (!pageText) continue;
 
             const normalized = pageText.replace(/\r\n/g, '\n');
-            const refText = extractReferencesSection(pageText);
+            const refText = extractReferencesSection(pageText, 'first');
 
             // If extractReferencesSection returns something different from the normalized input, 
             // it means it found the references marker and sliced it.
