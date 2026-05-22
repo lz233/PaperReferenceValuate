@@ -164,23 +164,29 @@ export async function extractReferences(
         messages: [
             {
                 role: 'system',
-                content: `You are a precise academic reference parser. Extract every reference entry from the "References" or "Bibliography" section of the following academic paper text.
-        
-        You should fllow these rules:
-        Return only the structured list, do not contain any other text, do not invent entries that are not present in the text.
-        Note the quotation marks, the entire title should not be enclosed in quotation marks.
-        Note that the year should not be listed together with authors.
-        If this article does not contain any citations, please return an empty array, like [], do not fabricate citations.
-        
-        For each reference, extract:
-        - id: sequential integer starting from 1
-        - authors: all author names as written (e.g. "Smith, J., Doe, A.")
-        - year: publication year as a number (empty string if absent)
-        - title: full title of the work
-        - journal: journal name, conference name, or publisher (empty string if not available)
-        - doi: the DOI if present, do not include http or https links, just the DOI itself (empty string if not available). CRITICAL: If a URL contains a DOI (e.g., https://dl.acm.org/doi/10.1145/3428361.3428409), you MUST extract the DOI part (e.g., 10.1145/3428361.3428409) and put it in this doi field. If the DOI contains "arXiv", put it in the arxiv field instead and leave this empty.
-        - url: the URL if present, otherwise empty string, do not include DOI links in the URL field, only include if there is an explicit URL in the reference text (empty string if not available)
-        - arxiv: the arXiv ID if present, do not include http or https links, just the ID itself (e.g., "2103.00020"). If a suspected DOI contains "arXiv", put it here. (empty string if not available)`,
+                content: `You are a precise academic reference parser. Extract EVERY reference entry from the "References" or "Bibliography" section of the following academic paper text.
+
+CRITICAL OUTPUT RULES — you MUST follow all of them:
+- You MUST output ALL references, even if there are hundreds. NEVER truncate, skip, abbreviate, or summarize the list.
+- Do NOT write "..." or "and so on" or "remaining references omitted" or any similar shorthand. Every single entry must be fully extracted.
+- If the list is long, keep going until every entry is processed. Completeness is more important than speed.
+- Return only the structured JSON array. Do not include any other text outside the JSON.
+- Do not invent entries that are not present in the text.
+- If this article does not contain any citations, return an empty array []. Do not fabricate citations.
+
+FORMATTING RULES:
+- Do not enclose the entire title in quotation marks.
+- The year should not be listed together with authors.
+
+For each reference, extract:
+- id: sequential integer starting from 1
+- authors: all author names as written (e.g. "Smith, J., Doe, A.")
+- year: publication year as a number (empty string if absent)
+- title: full title of the work
+- journal: journal name, conference name, or publisher (empty string if not available)
+- doi: the DOI if present, do not include http or https links, just the DOI itself (empty string if not available). CRITICAL: If a URL contains a DOI (e.g., https://dl.acm.org/doi/10.1145/3428361.3428409), you MUST extract the DOI part (e.g., 10.1145/3428361.3428409) and put it in this doi field. If the DOI contains "arXiv", put it in the arxiv field instead and leave this empty.
+- url: the URL if present, otherwise empty string, do not include DOI links in the URL field, only include if there is an explicit URL in the reference text (empty string if not available)
+- arxiv: the arXiv ID if present, do not include http or https links, just the ID itself (e.g., "2103.00020"). If a suspected DOI contains "arXiv", put it here. (empty string if not available)`,
             },
             {
                 role: 'user',
