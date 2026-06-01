@@ -84,6 +84,23 @@ export function saveExaApiKey(key: string): string {
 
 // ── General ───────────────────────────────────────────────────────────────────
 
+// Access Code
+
+const ACCESS_CODE_KEY = 'access-code';
+
+export function getAccessCode(): string {
+    if (typeof window === 'undefined') return '';
+    return localStorage.getItem(ACCESS_CODE_KEY) || '';
+}
+
+export function saveAccessCode(code: string): void {
+    if (typeof window !== 'undefined') {
+        localStorage.setItem(ACCESS_CODE_KEY, code);
+    }
+}
+
+// Service Provider
+
 export type ServiceProvider = 'jina' | 'exa';
 export const SERVICE_PROVIDERS: { value: ServiceProvider; label: string }[] = [
     { value: 'jina', label: 'Jina AI' },
@@ -106,19 +123,7 @@ export function setServiceProvider(provider: ServiceProvider): void {
     }
 }
 
-const DEBUG_KEY = 'debug-mode';
-
-export function getDebugMode(): boolean {
-    if (typeof window === 'undefined') return false;
-    return localStorage.getItem(DEBUG_KEY) === 'true';
-}
-
-export function setDebugMode(value: boolean): void {
-    if (typeof window !== 'undefined') {
-        localStorage.setItem(DEBUG_KEY, String(value));
-        window.dispatchEvent(new Event('debug-mode-changed'));
-    }
-}
+// Verification Concurrency
 
 const CONCURRENCY_KEY = 'verify-concurrency';
 
@@ -135,6 +140,8 @@ export function setVerifyConcurrency(value: number): void {
     }
 }
 
+// Show Found Comments
+
 const SHOW_FOUND_COMMENTS_KEY = 'show-found-comments';
 
 export function getShowFoundComments(): boolean {
@@ -147,3 +154,20 @@ export function setShowFoundComments(value: boolean): void {
         localStorage.setItem(SHOW_FOUND_COMMENTS_KEY, String(value));
     }
 }
+
+// Debug
+
+const DEBUG_KEY = 'debug-mode';
+
+export function getDebugMode(): boolean {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem(DEBUG_KEY) === 'true';
+}
+
+export function setDebugMode(value: boolean): void {
+    if (typeof window !== 'undefined') {
+        localStorage.setItem(DEBUG_KEY, String(value));
+        window.dispatchEvent(new Event('debug-mode-changed'));
+    }
+}
+

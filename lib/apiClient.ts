@@ -1,6 +1,7 @@
 // Unified frontend API client for backend proxy calls
 
 import type { Tool, Message } from 'ollama/browser';
+import { getAccessCode } from './settings';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,12 +28,21 @@ export interface LlmChatResponse {
     };
 }
 
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+    return {
+        'x-access-code': getAccessCode(),
+        ...extra,
+    };
+}
+
 // ── LLM ──────────────────────────────────────────────────────────────────────
 
 export async function apiLlmChat(params: LlmChatRequest): Promise<LlmChatResponse> {
     const res = await fetch('/api/llm/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(params),
     });
 
@@ -53,6 +63,7 @@ export async function apiPdfCreateTask(pdfData: ArrayBuffer | Uint8Array): Promi
 
     const res = await fetch('/api/pdf/parse', {
         method: 'POST',
+        headers: authHeaders(),
         body: formData,
     });
 
@@ -65,7 +76,9 @@ export async function apiPdfCreateTask(pdfData: ArrayBuffer | Uint8Array): Promi
 }
 
 export async function apiPdfPollStatus(taskId: string): Promise<{ state: string; markdown?: string; error?: string }> {
-    const res = await fetch(`/api/pdf/parse/${encodeURIComponent(taskId)}`);
+    const res = await fetch(`/api/pdf/parse/${encodeURIComponent(taskId)}`, {
+        headers: authHeaders(),
+    });
 
     if (!res.ok) {
         const error = await res.json().catch(() => ({ error: res.statusText }));
@@ -80,7 +93,7 @@ export async function apiPdfPollStatus(taskId: string): Promise<{ state: string;
 export async function apiJinaFetch(apiKey: string, url: string): Promise<string> {
     const res = await fetch('/api/tool/jina/fetch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ apiKey, url }),
     });
 
@@ -91,7 +104,7 @@ export async function apiJinaFetch(apiKey: string, url: string): Promise<string>
 export async function apiJinaSearch(apiKey: string, query: string): Promise<string> {
     const res = await fetch('/api/tool/jina/search', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ apiKey, query }),
     });
 
@@ -104,7 +117,7 @@ export async function apiJinaSearch(apiKey: string, query: string): Promise<stri
 export async function apiExaFetch(apiKey: string, url: string): Promise<string> {
     const res = await fetch('/api/tool/exa/fetch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ apiKey, url }),
     });
 
@@ -115,7 +128,7 @@ export async function apiExaFetch(apiKey: string, url: string): Promise<string> 
 export async function apiExaSearch(apiKey: string, query: string): Promise<string> {
     const res = await fetch('/api/tool/exa/search', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ apiKey, query }),
     });
 
@@ -128,10 +141,11 @@ export async function apiExaSearch(apiKey: string, query: string): Promise<strin
 export async function apiDoiMetadata(doi: string): Promise<string> {
     const res = await fetch('/api/tool/doi', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ doi }),
     });
 
     const data = await res.json();
     return data.result;
 }
+
