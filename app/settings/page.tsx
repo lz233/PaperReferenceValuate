@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { DEFAULT_LLM_SETTINGS, getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, DEFAULT_JINA_API_KEY, getExaApiKey, saveExaApiKey, DEFAULT_EXA_API_KEY, getVerifyConcurrency, setVerifyConcurrency, getServiceProvider, setServiceProvider, SERVICE_PROVIDERS, getShowFoundComments, setShowFoundComments } from '@/lib/settings';
+import { getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, getExaApiKey, saveExaApiKey, getVerifyConcurrency, setVerifyConcurrency, getServiceProvider, setServiceProvider, SERVICE_PROVIDERS, getShowFoundComments, setShowFoundComments, getAccessCode, saveAccessCode } from '@/lib/settings';
 import type { LlmSettings } from '@/lib/model';
 import type { ServiceProvider } from '@/lib/settings';
 import { ExternalLink } from 'lucide-react';
@@ -19,6 +19,7 @@ export default function SettingsPage() {
   const [jinaMessage, setJinaMessage] = useState('');
   const [exaKey, setExaKey] = useState(() => getExaApiKey());
   const [exaMessage, setExaMessage] = useState('');
+  const [accessCode, setAccessCodeState] = useState(() => getAccessCode());
 
   const handleDebugToggle = () => {
     const next = !debug;
@@ -53,9 +54,9 @@ export default function SettingsPage() {
   };
 
   const handleReset = () => {
-    const reset = saveLlmSettings(DEFAULT_LLM_SETTINGS);
+    const reset = saveLlmSettings({ baseURL: '', apiKey: '', extractModel: '', analyzeModel: '' });
     setSettings(reset);
-    setMessage('Reset to defaults');
+    setMessage('Reset to server defaults');
   };
 
   return (
@@ -67,23 +68,34 @@ export default function SettingsPage() {
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">Debug</p>
-            <p className="text-xs text-md-on-surface-variant">Print extra information to the browser console.</p>
+            <p className="text-sm font-medium">Access Code</p>
+            <p className="text-xs text-md-on-surface-variant">Enter the access code provided by the administrator.</p>
           </div>
-          <button
-            role="switch"
-            aria-checked={debug}
-            onClick={handleDebugToggle}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none ${
-              debug ? 'bg-md-primary' : 'bg-md-outline-variant'
-            }`}
+          <input
+            type="password"
+            value={accessCode}
+            onChange={(e) => { setAccessCodeState(e.target.value); saveAccessCode(e.target.value); }}
+            placeholder="Enter access code"
+            className="w-48 rounded-lg border border-md-outline-variant bg-md-surface px-3 py-1.5 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
+          />
+        </div>
+
+        <hr className="border-md-outline-variant/30" />
+
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">Service Provider</p>
+            <p className="text-xs text-md-on-surface-variant">Web search and page fetching service used for reference verification.</p>
+          </div>
+          <select
+            value={provider}
+            onChange={handleProviderChange}
+            className="rounded-lg border border-md-outline-variant bg-md-surface px-3 py-1.5 text-sm text-md-on-surface focus:outline-none focus:border-md-primary cursor-pointer"
           >
-            <span
-              className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                debug ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
+            {SERVICE_PROVIDERS.map((sp) => (
+              <option key={sp.value} value={sp.value}>{sp.label}</option>
+            ))}
+          </select>
         </div>
 
         <hr className="border-md-outline-variant/30" />
@@ -134,25 +146,30 @@ export default function SettingsPage() {
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">Service Provider</p>
-            <p className="text-xs text-md-on-surface-variant">Web search and page fetching service used for reference verification.</p>
+            <p className="text-sm font-medium">Debug</p>
+            <p className="text-xs text-md-on-surface-variant">Print extra information to the browser console.</p>
           </div>
-          <select
-            value={provider}
-            onChange={handleProviderChange}
-            className="rounded-lg border border-md-outline-variant bg-md-surface px-3 py-1.5 text-sm text-md-on-surface focus:outline-none focus:border-md-primary cursor-pointer"
+          <button
+            role="switch"
+            aria-checked={debug}
+            onClick={handleDebugToggle}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none ${
+              debug ? 'bg-md-primary' : 'bg-md-outline-variant'
+            }`}
           >
-            {SERVICE_PROVIDERS.map((sp) => (
-              <option key={sp.value} value={sp.value}>{sp.label}</option>
-            ))}
-          </select>
+            <span
+              className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                debug ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
         </div>
       </div>
 
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl">
         <h2 className="text-xl font-medium">LLM Configuration</h2>
         <p className="text-sm text-md-on-surface-variant">
-          Configure endpoint URL, API key, and default model. Get your API key from{' '}
+          Override the default LLM endpoint and model. Leave empty to use server defaults. Get your API key from{' '}
           <a
             href="https://ollama.com/signin"
             target="_blank"
@@ -171,7 +188,7 @@ export default function SettingsPage() {
               type="text"
               value={settings.baseURL}
               onChange={(e) => handleChange('baseURL', e.target.value)}
-              placeholder={DEFAULT_LLM_SETTINGS.baseURL}
+              placeholder="Server default"
               className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
             />
           </div>
@@ -182,7 +199,7 @@ export default function SettingsPage() {
               type="text"
               value={settings.apiKey}
               onChange={(e) => handleChange('apiKey', e.target.value)}
-              placeholder={DEFAULT_LLM_SETTINGS.apiKey}
+              placeholder="Server default"
               className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
             />
           </div>
@@ -193,7 +210,7 @@ export default function SettingsPage() {
               type="text"
               value={settings.extractModel}
               onChange={(e) => handleChange('extractModel', e.target.value)}
-              placeholder={DEFAULT_LLM_SETTINGS.extractModel}
+              placeholder="Server default"
               className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
             />
           </div>
@@ -204,7 +221,7 @@ export default function SettingsPage() {
               type="text"
               value={settings.analyzeModel}
               onChange={(e) => handleChange('analyzeModel', e.target.value)}
-              placeholder={DEFAULT_LLM_SETTINGS.analyzeModel}
+              placeholder="Server default"
               className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
             />
           </div>
@@ -224,7 +241,7 @@ export default function SettingsPage() {
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl mt-4">
         <h2 className="text-xl font-medium">Jina AI</h2>
         <p className="text-sm text-md-on-surface-variant">
-          API key for Jina Reader (web page fetching). Get your API key from{' '}
+          Override the Jina Reader API key. Leave empty to use server default. Get your API key from{' '}
           <a
             href="https://jina.ai/api-dashboard?login=true"
             target="_blank"
@@ -242,7 +259,7 @@ export default function SettingsPage() {
             type="text"
             value={jinaKey}
             onChange={(e) => { setJinaKey(e.target.value); setJinaMessage(''); }}
-            placeholder={DEFAULT_JINA_API_KEY}
+            placeholder="Server default"
             className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
           />
         </div>
@@ -251,8 +268,8 @@ export default function SettingsPage() {
           <Button variant="primary" onClick={() => { const saved = saveJinaApiKey(jinaKey); setJinaKey(saved); setJinaMessage('Saved'); }}>
             Save
           </Button>
-          <Button variant="secondary" onClick={() => { const reset = saveJinaApiKey(DEFAULT_JINA_API_KEY); setJinaKey(reset); setJinaMessage('Reset to default'); }}>
-            Reset Default
+          <Button variant="secondary" onClick={() => { const reset = saveJinaApiKey(''); setJinaKey(reset); setJinaMessage('Reset to server default'); }}>
+            Reset
           </Button>
           {jinaMessage && <span className="text-sm text-md-tertiary">{jinaMessage}</span>}
         </div>
@@ -261,7 +278,7 @@ export default function SettingsPage() {
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl mt-4">
         <h2 className="text-xl font-medium">Exa AI</h2>
         <p className="text-sm text-md-on-surface-variant">
-          API key for Exa (web search and content fetching). Get your API key from{' '}
+          Override the Exa API key. Leave empty to use server default. Get your API key from{' '}
           <a
             href="https://dashboard.exa.ai/api-keys"
             target="_blank"
@@ -279,7 +296,7 @@ export default function SettingsPage() {
             type="text"
             value={exaKey}
             onChange={(e) => { setExaKey(e.target.value); setExaMessage(''); }}
-            placeholder={DEFAULT_EXA_API_KEY}
+            placeholder="Server default"
             className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
           />
         </div>
@@ -288,8 +305,8 @@ export default function SettingsPage() {
           <Button variant="primary" onClick={() => { const saved = saveExaApiKey(exaKey); setExaKey(saved); setExaMessage('Saved'); }}>
             Save
           </Button>
-          <Button variant="secondary" onClick={() => { const reset = saveExaApiKey(DEFAULT_EXA_API_KEY); setExaKey(reset); setExaMessage('Reset to default'); }}>
-            Reset Default
+          <Button variant="secondary" onClick={() => { const reset = saveExaApiKey(''); setExaKey(reset); setExaMessage('Reset to server default'); }}>
+            Reset
           </Button>
           {exaMessage && <span className="text-sm text-md-tertiary">{exaMessage}</span>}
         </div>

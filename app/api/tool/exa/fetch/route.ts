@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { SERVER_DEFAULTS } from '@/lib/serverDefaults';
 
 export async function POST(request: NextRequest) {
     try {
-        const { apiKey, url } = await request.json();
+        const body = await request.json();
+        const apiKey = body.apiKey?.trim() || SERVER_DEFAULTS.exa.apiKey;
+        const { url } = body;
 
-        if (!apiKey || !url) {
+        if (!url) {
             return NextResponse.json(
-                { error: 'Missing required fields: apiKey, url' },
+                { error: 'Missing required field: url' },
                 { status: 400 }
             );
         }

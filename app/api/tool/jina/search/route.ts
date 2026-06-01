@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { SERVER_DEFAULTS } from '@/lib/serverDefaults';
 
 export async function POST(request: NextRequest) {
     try {
-        const { apiKey, query } = await request.json();
+        const body = await request.json();
+        const apiKey = body.apiKey?.trim() || SERVER_DEFAULTS.jina.apiKey;
+        const { query } = body;
 
-        if (!apiKey || !query) {
+        if (!query) {
             return NextResponse.json(
-                { error: 'Missing required fields: apiKey, query' },
+                { error: 'Missing required field: query' },
                 { status: 400 }
             );
         }
