@@ -1,21 +1,33 @@
-import { Ollama } from 'ollama/browser';
 import type { Tool, Message } from 'ollama/browser';
 import { getLlmSettings, getJinaApiKey, getExaApiKey, getServiceProvider } from './settings';
 import type { LlmSettings } from './model';
 import type { ServiceProvider } from './settings';
+import { apiLlmChat, apiJinaFetch, apiExaFetch, apiJinaSearch, apiExaSearch, apiDoiMetadata, type LlmChatRequest } from './apiClient';
 
 
-// ── Ollama Client Factory ────────────────────────────────────────────────────
+// ── LLM Chat via Backend Proxy ───────────────────────────────────────────────
 
-export function createOllamaClient(settings: LlmSettings = getLlmSettings()): Ollama {
-    return new Ollama({
-        host: settings.baseURL,
-        headers: {
-            Authorization: `Bearer ${settings.apiKey}`,
-        },
-    });
+export async function llmChat(params: {
+    model: string;
+    messages: Message[];
+    tools?: Tool[];
+    format?: unknown;
+    think?: string;
+    settings?: LlmSettings;
+}): Promise<{ message: { role: string; content: string; tool_calls?: Array<{ function: { name: string; arguments: Record<string, string> } }> } }> {
+    const llmSettings = params.settings ?? getLlmSettings();
+    const request: LlmChatRequest = {
+        baseURL: llmSettings.baseURL,
+        apiKey: llmSettings.apiKey,
+        model: params.model,
+        messages: params.messages,
+    };
+    if (params.tools) request.tools = params.tools;
+    if (params.format) request.format = params.format;
+    if (params.think) request.think = params.think;
+    const response = await apiLlmChat(request);
+    return response;
 }
-
 
 
 // ── Tool Schemas (plain JSON, following official Ollama docs) ─────────────────
@@ -118,7 +130,7 @@ export function getWebSearchToolSchema(provider: ServiceProvider = getServicePro
 }
 
 /**
- * Executes a web fetch using the active service provider.
+ * Executes a web fetch using the active service provider via backend proxy.
  */
 export async function executeWebFetch(url: string, provider: ServiceProvider = getServiceProvider()): Promise<string> {
     switch (provider) {
@@ -136,27 +148,11 @@ export function getWebFetchToolName(provider: ServiceProvider = getServiceProvid
         case 'exa': return 'exaWebFetch';
     }
 }
-// ── Tool Implementations ─────────────────────────────────────────────────────
+// ── Tool Implementations (via backend proxy) ─────────────────────────────────
 
 export async function executeJinaWebFetch(url: string): Promise<string> {
     try {
-        const response = await fetch(`https://r.jina.ai/${url}`, {
-            headers: {
-                'Accept': 'text/markdown',
-                'Authorization': `Bearer ${getJinaApiKey()}`,
-            },
-        });
-
-        if (!response.ok) {
-            return `Error: Jina Reader returned HTTP ${response.status} for ${url}`;
-        }
-
-        const markdown = await response.text();
-        if (!markdown.trim()) {
-            return `Error: No content returned for ${url}`;
-        }
-
-        return markdown;
+        return await apiJinaFetch(getJinaApiKey(), url);
     } catch (error) {
         return `Error: Failed to fetch ${url} via Jina Reader - ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -164,165 +160,33 @@ export async function executeJinaWebFetch(url: string): Promise<string> {
 
 export async function executeExaWebFetch(url: string): Promise<string> {
     try {
-        const response = await fetch('https://api.exa.ai/contents', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-api-key': getExaApiKey(),
-            },
-            body: JSON.stringify({
-                urls: [url],
-                text: {
-                    maxCharacters: 20000,
-                    verbosity: 'compact',
-                },
-            }),
-        });
-
-        if (!response.ok) {
-            return `Error: Exa returned HTTP ${response.status} for ${url}`;
-        }
-
-        const json = await response.json();
-
-        if (!json.results || !Array.isArray(json.results) || json.results.length === 0) {
-            return `Error: No content returned for ${url}`;
-        }
-
-        const page = json.results[0];
-        const title = page.title ?? '';
-        const text = page.text ?? '';
-
-        if (!text.trim()) {
-            return `Error: No content returned for ${url}`;
-        }
-
-        return `# ${title}\n\n${text}`;
+        return await apiExaFetch(getExaApiKey(), url);
     } catch (error) {
         return `Error: Failed to fetch ${url} via Exa - ${error instanceof Error ? error.message : String(error)}`;
     }
 }
 
-
-
 export async function executeJinaWebSearch(query: string): Promise<string> {
     try {
-        const response = await fetch(`https://s.jina.ai/?q=${encodeURIComponent(query)}`, {
-            headers: {
-                'Authorization': `Bearer ${getJinaApiKey()}`,
-                'Accept': 'application/json',
-                'X-Respond-With': 'no-content',
-            },
-        });
-
-        if (!response.ok) {
-            return JSON.stringify({ results: [], error: `Jina Search returned HTTP ${response.status} for query "${query}"` });
-        }
-
-        const json = await response.json();
-
-        if (!json.data || !Array.isArray(json.data) || json.data.length === 0) {
-            return JSON.stringify({ results: [], error: `No results returned for query "${query}"` });
-        }
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const results = json.data.map((item: any) => ({
-            title: item.title ?? '',
-            url: item.url ?? '',
-            description: item.description ?? '',
-        }));
-
-        return JSON.stringify({ results });
+        return await apiJinaSearch(getJinaApiKey(), query);
     } catch (error) {
         return JSON.stringify({ results: [], error: `Failed to search "${query}" via Jina Search - ${error instanceof Error ? error.message : String(error)}` });
     }
 }
 
-
 export async function executeExaWebSearch(query: string): Promise<string> {
     try {
-        const response = await fetch('https://api.exa.ai/search', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-api-key': getExaApiKey(),
-            },
-            body: JSON.stringify({
-                query,
-                category: 'research paper',
-                numResults: 10,
-                type: 'auto',
-                contents: {
-                    highlights: true,
-                },
-            }),
-        });
-
-        if (!response.ok) {
-            return JSON.stringify({ results: [], error: `Exa Search returned HTTP ${response.status} for query "${query}"` });
-        }
-
-        const json = await response.json();
-
-        if (!json.results || !Array.isArray(json.results) || json.results.length === 0) {
-            return JSON.stringify({ results: [], error: `No results returned for query "${query}"` });
-        }
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const results = json.results.map((item: any) => ({
-            title: item.title ?? '',
-            url: item.url ?? '',
-            description: (item.highlights ?? []).join('\n').slice(0, 500),
-        }));
-
-        return JSON.stringify({ results });
+        return await apiExaSearch(getExaApiKey(), query);
     } catch (error) {
         return JSON.stringify({ results: [], error: `Failed to search "${query}" via Exa Search - ${error instanceof Error ? error.message : String(error)}` });
     }
 }
 
 export async function executeDOIMetadata(doi: string): Promise<string> {
-    const value = doi.trim();
-    const doiPattern = /10\.\d{4,9}\/[-._;()/:A-Z0-9]+/i;
-    const parsedDoi = value.match(doiPattern)?.[0] ?? null;
-    if (!parsedDoi) {
-        return JSON.stringify({ error: 'Invalid DOI input. Please provide a DOI or DOI link.' });
-    }
-
     try {
-        const endpoint = `https://api.crossref.org/works/${encodeURIComponent(parsedDoi)}`;
-        const response = await fetch(endpoint);
-
-        if (!response.ok) {
-            return JSON.stringify({ error: `Crossref request failed with status ${response.status} for DOI ${parsedDoi}` });
-        }
-
-        const message = (await response.json() as {
-            message?: {
-                title?: string[];
-                author?: Array<{ given?: string; family?: string; name?: string }>;
-                publisher?: string;
-                'container-title'?: string[];
-                created?: { 'date-time'?: string };
-                abstract?: string;
-            };
-        })?.message;
-
-        if (!message) {
-            return JSON.stringify({ error: `No metadata found for DOI ${parsedDoi}` });
-        }
-        return JSON.stringify({
-            title: message.title?.[0],
-            dataTime: message.created?.['date-time'],
-            authors: (message.author ?? [])
-                .map((author) => [author.given, author.family].filter(Boolean).join(' ').trim() || author.name || null)
-                .filter((author): author is string => Boolean(author)),
-            journal: message['container-title']?.[0],
-            publisher: message.publisher,
-            abstract: message.abstract,
-        });
+        return await apiDoiMetadata(doi);
     } catch (error) {
-        return JSON.stringify({ error: `Failed to fetch metadata for DOI ${parsedDoi} - ${error instanceof Error ? error.message : String(error)}` });
+        return JSON.stringify({ error: `Failed to fetch metadata for DOI - ${error instanceof Error ? error.message : String(error)}` });
     }
 }
 

@@ -6,7 +6,8 @@ import { PDFDocument } from 'pdf-lib';
 import type { PDFPage } from 'pdf-lib';
 import type { ParsedReference } from './model';
 import { getDebugMode, getLlmSettings, getServiceProvider, getVerifyConcurrency } from './settings';
-import { createOllamaClient, dispatchToolCall, executeDOIMetadata, executeWebFetch, getWebFetchToolName, getWebSearchToolSchema } from './llm';
+import { llmChat, dispatchToolCall, executeDOIMetadata, executeWebFetch, getWebFetchToolName, getWebSearchToolSchema } from './llm';
+import { apiPdfCreateTask, apiPdfPollStatus } from './apiClient';
 
 const ReferenceSchema = z.array(
     z.object({
@@ -33,9 +34,8 @@ async function formatReferenceExistenceFromEvidence(
     reference: ParsedReference,
     evidenceText: string,
     selectedModel: string,
-    ollamaClient: ReturnType<typeof createOllamaClient>
 ): Promise<z.infer<typeof ReferenceExistenceSchema>> {
-    const response = await ollamaClient.chat({
+    const response = await llmChat({
         model: selectedModel,
         think: 'low',
         format: toJSONSchema(ReferenceExistenceSchema),
@@ -145,19 +145,18 @@ function extractReferencesSection(text: string, firstOrLastSection: 'first' | 'l
 }
 
 /**
- * Extract and parse all references from raw PDF text using a local Ollama LLM.
+ * Extract and parse all references from raw PDF text using a remote LLM via backend proxy.
  */
 export async function extractReferences(
     text: string,
     model?: string
 ): Promise<ParsedReference[]> {
     const llmSettings = getLlmSettings();
-    const ollama = createOllamaClient(llmSettings);
     const selectedModel = model?.trim() || llmSettings.extractModel;
     const referencesText = extractReferencesSection(text, 'last');
     console.log('Extracted References Section Text: \n', referencesText);
 
-    const response = await ollama.chat({
+    const response = await llmChat({
         model: selectedModel,
         format: toJSONSchema(ReferenceSchema),
         think: 'low',
@@ -243,7 +242,6 @@ export async function verifyReferenceExistenceByWebFetch(
         return reference;
     }
     const llmSettings = getLlmSettings();
-    const ollamaClient = createOllamaClient(llmSettings);
     const selectedModel = model?.trim() || llmSettings.analyzeModel;
 
     try {
@@ -295,11 +293,11 @@ Journal: ${reference.journal}`,
             }
         ];
 
-        const finalResponse = await ollamaClient.chat({ model: selectedModel, think: 'low', messages });
+        const finalResponse = await llmChat({ model: selectedModel, think: 'low', messages });
         const fetchedEvidence = finalResponse.message.content;
 
         const existence = await formatReferenceExistenceFromEvidence(
-            reference, fetchedEvidence, selectedModel, ollamaClient
+            reference, fetchedEvidence, selectedModel
         );
         return {
             ...reference,
@@ -323,7 +321,6 @@ export async function verifyReferenceExistenceByDoi(
     }
 
     const llmSettings = getLlmSettings();
-    const ollamaClient = createOllamaClient(llmSettings);
     const selectedModel = model?.trim() || llmSettings.analyzeModel;
 
     try {
@@ -373,11 +370,11 @@ Journal: ${reference.journal}`,
             }
         ];
 
-        const finalResponse = await ollamaClient.chat({ model: selectedModel, think: 'low', messages });
+        const finalResponse = await llmChat({ model: selectedModel, think: 'low', messages });
         const fetchedEvidence = finalResponse.message.content;
 
         const existence = await formatReferenceExistenceFromEvidence(
-            reference, fetchedEvidence, selectedModel, ollamaClient
+            reference, fetchedEvidence, selectedModel
         );
         return {
             ...reference,
@@ -397,7 +394,6 @@ export async function verifyReferenceExistenceByWebSearch(
     model?: string
 ): Promise<ParsedReference> {
     const llmSettings = getLlmSettings();
-    const ollamaClient = createOllamaClient(llmSettings);
     const selectedModel = model?.trim() || llmSettings.analyzeModel;
 
     try {
@@ -433,13 +429,13 @@ Journal: ${reference.journal ?? ''}`,
         ];
 
         // Step 1: Call with tools
-        const response = await ollamaClient.chat({
+        const response = await llmChat({
             model: selectedModel,
             messages,
             tools: [getWebSearchToolSchema()],
         });
 
-        messages.push(response.message);
+        messages.push(response.message as Message);
 
         // Step 2: Execute ONLY the first tool call (ignore any extras to prevent multiple searches)
         if (response.message.tool_calls?.length) {
@@ -454,7 +450,7 @@ Journal: ${reference.journal ?? ''}`,
         // Step 3: Get final response WITHOUT tools; retry up to 3 times if LLM still returns tool_calls
         let searchResult = '';
         for (let attempt = 0; attempt < 3; attempt++) {
-            const finalResponse = await ollamaClient.chat({ model: selectedModel, think: 'low', messages });
+            const finalResponse = await llmChat({ model: selectedModel, think: 'low', messages });
             if (!finalResponse.message.tool_calls?.length) {
                 searchResult = finalResponse.message.content;
                 break;
@@ -537,7 +533,7 @@ export async function verifyReferencesInBackground(
 }
 
 /**
- * Extract full text from a PDF ArrayBuffer using MinerU Agent Lightweight API.
+ * Extract full text from a PDF ArrayBuffer using MinerU Agent Lightweight API via backend proxy.
  */
 export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
     const pdfDoc = await PDFDocument.load(data);
@@ -581,40 +577,19 @@ export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
         console.log(`PDF has ${pdfTotalPages} pages (<= 20), skipping local crop.`);
     }
 
-    // 3. Send payloadData to MinerU
-    const createRes = await fetch('https://mineru.net/api/v1/agent/parse/file', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ file_name: 'document.pdf', language: 'en' })
-    });
-    const createData = await createRes.json();
-    if (createData.code !== 0) {
-        throw new Error(`Failed to create MinerU parse task: ${createData.msg}`);
-    }
-    const { task_id, file_url } = createData.data;
-
-    const uploadRes = await fetch(file_url, { method: 'PUT', body: payloadData as unknown as BodyInit });
+    // 3. Send payloadData to backend proxy which handles MinerU upload
+    const { taskId } = await apiPdfCreateTask(payloadData);
     // Release the (potentially large) cropped PDF from memory after upload
     payloadData = null!;
-    if (!uploadRes.ok) {
-        throw new Error(`Failed to upload file to MinerU OSS: ${uploadRes.statusText}`);
-    }
 
+    // 4. Poll for completion via backend proxy
     while (true) {
-        const pollRes = await fetch(`https://mineru.net/api/v1/agent/parse/${task_id}`);
-        const pollData = await pollRes.json();
+        const status = await apiPdfPollStatus(taskId);
 
-        if (pollData.code !== 0) {
-            throw new Error(`Failed to poll MinerU task: ${pollData.msg}`);
-        }
-
-        const state = pollData.data.state;
-        if (state === 'done') {
-            const markdownUrl = pollData.data.markdown_url;
-            const mdRes = await fetch(markdownUrl);
-            return await mdRes.text();
-        } else if (state === 'failed') {
-            throw new Error(`MinerU Parse task failed: ${pollData.data.err_msg}`);
+        if (status.state === 'done') {
+            return status.markdown!;
+        } else if (status.state === 'failed') {
+            throw new Error(status.error || 'MinerU parse task failed');
         }
 
         await new Promise(resolve => setTimeout(resolve, 3000));
