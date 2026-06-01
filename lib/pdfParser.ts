@@ -542,6 +542,7 @@ export async function verifyReferencesInBackground(
 export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
     const pdfDoc = await PDFDocument.load(data);
     const pdfTotalPages = pdfDoc.getPageCount();
+    // The cropped PDF is only used for the API upload — it is NOT saved locally.
     let payloadData: ArrayBuffer | Uint8Array = data;
 
     if (pdfTotalPages > 20) {
@@ -566,9 +567,10 @@ export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
         }
 
         // 2. Crop the PDF from refStartPage to min(refStartPage + 20, totalPages)
+        //    This cropped copy is only for the MinerU API upload and will not be persisted.
         const endPage = Math.min(refStartPage + 20, pdfTotalPages);
 
-        console.log(`Cropping PDF from page ${refStartPage + 1} to ${endPage}`);
+        console.log(`Cropping PDF from page ${refStartPage + 1} to ${endPage} (upload only, not saved locally)`);
         const newPdf = await PDFDocument.create();
         const pageIndices = Array.from({ length: endPage - refStartPage }, (_, i) => refStartPage + i);
         const copiedPages = await newPdf.copyPages(pdfDoc, pageIndices);
@@ -592,6 +594,8 @@ export async function extractTextFromPDF(data: ArrayBuffer): Promise<string> {
     const { task_id, file_url } = createData.data;
 
     const uploadRes = await fetch(file_url, { method: 'PUT', body: payloadData as unknown as BodyInit });
+    // Release the (potentially large) cropped PDF from memory after upload
+    payloadData = null!;
     if (!uploadRes.ok) {
         throw new Error(`Failed to upload file to MinerU OSS: ${uploadRes.statusText}`);
     }
