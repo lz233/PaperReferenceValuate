@@ -194,10 +194,21 @@ For each reference, extract:
         ],
     });
 
-    const output = ReferenceSchema.parse(JSON.parse(response.message.content));
+    // Pre-process: normalize year to string before Zod validation (LLM may return number)
+    const rawParsed = JSON.parse(response.message.content);
+    if (Array.isArray(rawParsed)) {
+        for (const ref of rawParsed) {
+            if (ref.year != null) ref.year = String(ref.year);
+        }
+    }
+    const output = ReferenceSchema.parse(rawParsed);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return output.map((ref: any, i: number) => {
+        // Normalize year: LLM may return number or string
+        const rawYear = ref.year;
+        const year = rawYear != null ? String(rawYear) : undefined;
+
         let cleanDoi = (ref.doi ?? '').replace(/\s+/g, '');
         let cleanArxiv = (ref.arxiv ?? '').replace(/\s+/g, '');
 
@@ -222,7 +233,7 @@ For each reference, extract:
         return {
             ...ref,
             id: i + 1,
-            year: ref.year ?? null,
+            year: year ?? null,
             doi: cleanDoi,
             url: cleanUrl,
             arxiv: cleanArxiv,
