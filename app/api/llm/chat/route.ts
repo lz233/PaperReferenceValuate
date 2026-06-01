@@ -1,16 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Ollama } from 'ollama';
+import { SERVER_DEFAULTS } from '@/lib/serverDefaults';
 
 export const maxDuration = 25; // Vercel Hobby streaming limit
 
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
-        const { baseURL, apiKey, model, messages, tools, format, think } = body;
+        const { messages, tools, format, think } = body;
 
-        if (!baseURL || !model || !messages) {
+        // Fall back to server defaults when frontend sends empty values
+        const baseURL = body.baseURL?.trim() || SERVER_DEFAULTS.llm.baseURL;
+        const apiKey = body.apiKey?.trim() || SERVER_DEFAULTS.llm.apiKey;
+        const model = body.model?.trim() || SERVER_DEFAULTS.llm.analyzeModel;
+
+        if (!messages) {
             return NextResponse.json(
-                { error: 'Missing required fields: baseURL, model, messages' },
+                { error: 'Missing required field: messages' },
                 { status: 400 }
             );
         }
