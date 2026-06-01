@@ -1,19 +1,10 @@
 "use client";
 
-import { Home, History, Settings, FlaskConical, Bug } from "lucide-react";
+import { Home, History, Settings, FlaskConical } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getDebugMode } from "@/lib/settings";
-
-declare global {
-    interface Window {
-        electron?: {
-            platform: string;
-            toggleDevTools: () => void;
-        };
-    }
-}
 
 const TABS = ["/home", "/history", "/settings", "/playground"] as const;
 const STORAGE_KEY = "sidebar-last-tab";
@@ -71,10 +62,6 @@ export function Sidebar() {
 
     const activeTab = getActiveTab();
 
-    const handleOpenDevTools = () => {
-        window.electron?.toggleDevTools();
-    };
-
     return (
         <aside className="w-16 bg-md-surface-container flex flex-col items-center py-6 gap-4">
             <Link
@@ -96,15 +83,6 @@ export function Sidebar() {
                 >
                     <FlaskConical className="w-5 h-5 text-md-on-surface" />
                 </Link>
-            )}
-            {debugMode && (
-                <button
-                    onClick={handleOpenDevTools}
-                    className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-md-surface-container-high transition-colors"
-                    title="Open DevTools"
-                >
-                    <Bug className="w-5 h-5 text-md-on-surface" />
-                </button>
             )}
             <Link
                 href="/settings"

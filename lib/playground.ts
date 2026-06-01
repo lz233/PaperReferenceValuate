@@ -1,5 +1,5 @@
 import type { Message } from 'ollama/browser';
-import { createOllamaClient, dispatchToolCall, getWebFetchToolSchema } from './llm';
+import { llmChat, dispatchToolCall, getWebFetchToolSchema } from './llm';
 import { getLlmSettings } from './settings';
 import type { ChatMessage } from './model';
 
@@ -9,7 +9,6 @@ export async function sendMessage(
     model?: string
 ): Promise<void> {
     const llmSettings = getLlmSettings();
-    const ollamaClient = createOllamaClient(llmSettings);
     const selectedModel = model?.trim() || llmSettings.analyzeModel;
 
     const ollamaMessages: Message[] = messages.map(m => ({
@@ -18,14 +17,14 @@ export async function sendMessage(
     }));
 
     // Step 1: Call with tools
-    const response = await ollamaClient.chat({
+    const response = await llmChat({
         model: selectedModel,
         messages: ollamaMessages,
         tools: [getWebFetchToolSchema()],
         format: 'json',
     });
 
-    ollamaMessages.push(response.message);
+    ollamaMessages.push(response.message as Message);
 
     // Step 2: Execute tool calls if any
     if (response.message.tool_calls?.length) {
@@ -38,7 +37,7 @@ export async function sendMessage(
         }
 
         // Step 3: Get final response
-        const finalResponse = await ollamaClient.chat({
+        const finalResponse = await llmChat({
             model: selectedModel,
             messages: ollamaMessages,
             format: 'json',
