@@ -5,7 +5,7 @@ import { Button } from '@/components/button';
 import { getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, getExaApiKey, saveExaApiKey, getVerifyConcurrency, setVerifyConcurrency, getServiceProvider, setServiceProvider, SERVICE_PROVIDERS, getShowFoundComments, setShowFoundComments, getAccessCode, saveAccessCode } from '@/lib/settings';
 import type { LlmSettings } from '@/lib/model';
 import type { ServiceProvider } from '@/lib/settings';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Github } from 'lucide-react';
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<LlmSettings>(() => getLlmSettings());
@@ -310,6 +310,21 @@ export default function SettingsPage() {
           </Button>
           {exaMessage && <span className="text-sm text-md-tertiary">{exaMessage}</span>}
         </div>
+      </div>
+
+      <div className="bg-md-surface-container rounded-lg p-6 space-y-3 border border-md-outline-variant max-w-2xl mt-4">
+        <h2 className="text-xl font-medium">About</h2>
+        <p className="text-sm text-md-on-surface-variant">
+          Paper Reference Valuate is an open-source project for evaluating the validity of academic paper references.
+        </p>
+        <a
+          href="https://github.com/lz233/PaperReferenceValuate"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-sm text-md-primary hover:underline"
+        >
+          <Github className="w-4 h-4" /> GitHub Repository <ExternalLink className="w-3.5 h-3.5" />
+        </a>
       </div>
     </div>
   );
