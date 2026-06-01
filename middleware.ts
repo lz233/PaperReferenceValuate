@@ -3,8 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 const ACCESS_CODE_HEADER = 'x-access-code';
 
 export function middleware(request: NextRequest) {
-    // Only protect /api/* routes
-    if (!request.nextUrl.pathname.startsWith('/api/')) {
+    // Only protect /api/* routes, except /api/auth/verify
+    if (!request.nextUrl.pathname.startsWith('/api/') || request.nextUrl.pathname === '/api/auth/verify') {
         return NextResponse.next();
     }
 
