@@ -8,12 +8,14 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/button';
 import { Checkbox } from '@/components/checkbox';
 import { formatDate } from '@/lib/utils';
+import { useTranslation } from '@/lib/i18n';
 
 interface HistoryTask extends Task {
   hasFailures?: boolean;
 }
 
 export default function HistoryPage() {
+  const { t } = useTranslation();
   const router = useRouter();
   const [tasks, setTasks] = useState<HistoryTask[]>([]);
   const [loading, setLoading] = useState(true);
@@ -110,8 +112,8 @@ export default function HistoryPage() {
   if (loading) {
     return (
       <div className="">
-        <h1 className="text-4xl font-normal mb-8">History</h1>
-        <div className="text-md-on-surface-variant">Loading...</div>
+        <h1 className="text-4xl font-normal mb-8">{t('history.title')}</h1>
+        <div className="text-md-on-surface-variant">{t('common.loading')}</div>
       </div>
     );
   }
@@ -119,7 +121,7 @@ export default function HistoryPage() {
   return (
     <div className="">
       <div className="flex items-center justify-between mb-8">
-        <h1 className="text-4xl font-normal">History</h1>
+        <h1 className="text-4xl font-normal">{t('history.title')}</h1>
         {tasks.length > 0 && (
           <div className="flex items-center gap-3">
             {managing && (
@@ -127,7 +129,7 @@ export default function HistoryPage() {
                 <Checkbox
                   checked={isAllSelected}
                   onChange={toggleSelectAll}
-                  label={isAllSelected ? 'Deselect All' : 'Select All'}
+                  label={isAllSelected ? t('history.deselectAll') : t('history.selectAll')}
                 />
                 <Button
                   variant="error"
@@ -135,12 +137,12 @@ export default function HistoryPage() {
                   onClick={handleDeleteSelected}
                 >
                   <Trash2 className="w-4 h-4" />
-                  Delete ({selected.size})
+                  {t('history.delete')} ({selected.size})
                 </Button>
               </>
             )}
             <Button variant="secondary" onClick={toggleManaging}>
-              {managing ? 'Done' : 'Manage'}
+              {managing ? t('history.done') : t('history.manage')}
             </Button>
           </div>
         )}
@@ -149,7 +151,7 @@ export default function HistoryPage() {
       {tasks.length === 0 ? (
         <div className="text-center py-12">
           <FolderOpen className="w-16 h-16 text-md-on-surface-variant mx-auto mb-4 opacity-50" />
-          <p className="text-md-on-surface-variant">No tasks yet. Create your first task to get started!</p>
+          <p className="text-md-on-surface-variant">{t('history.empty')}</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -184,7 +186,7 @@ export default function HistoryPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <FileText className="w-4 h-4" />
-                        <span>{task.fileIds.length} files</span>
+                        <span>{task.fileIds.length} {t('common.files')}</span>
                       </div>
                     </div>
                   </div>
@@ -194,15 +196,15 @@ export default function HistoryPage() {
                     {task.analyzed && !task.hasFailures ? (
                       <span className="flex items-center gap-1 text-xs font-medium text-md-tertiary">
                         <CheckCircle className="w-3.5 h-3.5" />
-                        Analyzed
+                        {t('history.analyzed')}
                       </span>
                     ) : task.analyzed && task.hasFailures ? (
                       <span className="text-xs text-md-on-surface-variant opacity-80">
-                        Not fully analyzed
+                        {t('history.notFullyAnalyzed')}
                       </span>
                     ) : (
                       <span className="text-xs text-md-on-surface-variant opacity-50">
-                        Not analyzed
+                        {t('history.notAnalyzed')}
                       </span>
                     )}
                   </div>
@@ -211,7 +213,7 @@ export default function HistoryPage() {
                       onClick={(e) => handleDeleteSingle(e, task.id)}
                       disabled={deleting}
                       className="p-2 rounded-full text-md-error hover:bg-md-error-container transition-colors disabled:opacity-50"
-                      title="Delete task"
+                      title={t('history.delete')}
                     >
                       <Trash2 className="w-5 h-5" />
                     </button>

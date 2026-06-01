@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { formatFileSize } from '@/lib/utils';
 import { extractReferences, extractTextFromPDF, verifyReferencesInBackground } from '@/lib/pdfParser';
 import { getShowFoundComments } from '@/lib/settings';
+import { useTranslation } from '@/lib/i18n';
 
 export default function FilePage({
     params
@@ -21,6 +22,7 @@ export default function FilePage({
     params: Promise<{ slug: string; fileSlug: string }>
 }) {
     const { slug: taskId, fileSlug: fileId } = use(params);
+    const { t } = useTranslation();
     const router = useRouter();
 
     const [file, setFile] = useState<FileData | null>(null);
@@ -48,19 +50,18 @@ export default function FilePage({
                 ]);
                 if (unmountedRef.current) return;
 
-                if (taskData) setTask(taskData);
-                if (fileData && fileData.taskId === taskId) {
+                setTask(taskData);
+                if (fileData) {
                     setFile(fileData);
                     blobUrl = URL.createObjectURL(new Blob([fileData.data], { type: fileData.type }));
                     setPdfUrl(blobUrl);
 
-                    // If previously analyzed, hydrate references from cache — no network calls
-                    if (fileData.analysisStatus === 'success' && fileData.references) {
+                    if (fileData.references) {
                         setReferences(fileData.references);
                     }
                 }
-            } catch (err) {
-                console.error('Error loading file:', err);
+            } catch (error) {
+                console.error('Error loading file data:', error);
             } finally {
                 if (!unmountedRef.current) setLoading(false);
             }
@@ -72,28 +73,22 @@ export default function FilePage({
         };
     }, [taskId, fileId]);
 
-    // ── Manual analysis trigger ──────────────────────────────────────────────
     const handleAnalyze = async () => {
-        if (!file) return;
+        if (!file || extracting) return;
         setExtracting(true);
         setExtractError(null);
-        setReferences([]);
-        setVerifyingIds([]);
 
         try {
             const text = await extractTextFromPDF(file.data);
-            if (unmountedRef.current) return;
-
             const parsed = await extractReferences(text);
+
             if (unmountedRef.current) return;
-
             setReferences(parsed);
-            setExtracting(false);
 
-            // Verify all references — UI updates per item, DB persists only after all done
-            setVerifyingIds(parsed.map((ref) => ref.id));
+            // Mark all as verifying
+            setVerifyingIds(parsed.map(r => r.id));
+
             const verifiedRefs = [...parsed];
-
             await verifyReferencesInBackground(parsed, (verified) => {
                 const idx = verifiedRefs.findIndex(r => r.id === verified.id);
                 if (idx !== -1) verifiedRefs[idx] = verified;
@@ -114,7 +109,7 @@ export default function FilePage({
         } catch (err) {
             if (!unmountedRef.current) {
                 console.error('Analysis failed:', err);
-                setExtractError('Failed to analyze this PDF.');
+                setExtractError(t('file.analyzeFailed'));
             }
         } finally {
             if (!unmountedRef.current) setExtracting(false);
@@ -163,7 +158,7 @@ export default function FilePage({
     if (loading) {
         return (
             <div className="h-full flex items-center justify-center">
-                <div className="text-md-on-surface-variant">Loading...</div>
+                <div className="text-md-on-surface-variant">{t('common.loading')}</div>
             </div>
         );
     }
@@ -172,12 +167,12 @@ export default function FilePage({
         return (
             <div className="h-full flex items-center justify-center">
                 <div className="text-center">
-                    <h1 className="text-2xl font-normal mb-4">File Not Found</h1>
+                    <h1 className="text-2xl font-normal mb-4">{t('file.notFound')}</h1>
                     <p className="text-md-on-surface-variant mb-6">
-                        The specified file could not be found or does not belong to this task.
+                        {t('file.notFoundDesc')}
                     </p>
                     <Button variant="secondary" onClick={() => router.push(`/task/${taskId}`)}>
-                        Go Back
+                        {t('file.goBack')}
                     </Button>
                 </div>
             </div>
@@ -192,7 +187,7 @@ export default function FilePage({
                     <iframe src={pdfUrl} className="w-full h-full border-0" title={file.name} />
                 ) : (
                     <div className="flex items-center justify-center h-full">
-                        <p className="text-md-on-surface-variant">Loading PDF...</p>
+                        <p className="text-md-on-surface-variant">{t('file.loadingPdf')}</p>
                     </div>
                 )}
             </div>
@@ -205,12 +200,12 @@ export default function FilePage({
                     className="flex items-center gap-2 w-full justify-center"
                 >
                     <ArrowLeft className="w-4 h-4" />
-                    Back to Task
+                    {t('file.backToTask')}
                 </Button>
 
                 {/* Task info */}
                 <div className="bg-md-surface-container rounded-lg p-4">
-                    <p className="text-sm text-md-on-surface-variant mb-1">Task</p>
+                    <p className="text-sm text-md-on-surface-variant mb-1">{t('file.task')}</p>
                     <h2 className="font-medium">{task.name}</h2>
                 </div>
 
@@ -223,11 +218,11 @@ export default function FilePage({
 
                     <div className="space-y-3 text-sm">
                         <div>
-                            <p className="text-md-on-surface-variant mb-1">File Size</p>
+                            <p className="text-md-on-surface-variant mb-1">{t('file.fileSize')}</p>
                             <p className="font-medium">{formatFileSize(file.size)}</p>
                         </div>
                         <div>
-                            <p className="text-md-on-surface-variant mb-1">File Type</p>
+                            <p className="text-md-on-surface-variant mb-1">{t('file.fileType')}</p>
                             <p className="font-medium">{file.type}</p>
                         </div>
                     </div>
@@ -238,12 +233,12 @@ export default function FilePage({
                         className="flex items-center gap-2 w-full justify-center mt-2"
                     >
                         <Download className="w-4 h-4" />
-                        Download
+                        {t('common.download')}
                     </Button>
                     {!extracting && (
                         <Button variant="primary" onClick={handleAnalyze} className="w-full flex items-center gap-2 justify-center">
                             <ScanSearch className="w-4 h-4" />
-                            {references.length > 0 ? 'Re-analyze Paper' : 'Analyze Paper'}
+                            {references.length > 0 ? t('file.reAnalyze') : t('file.analyze')}
                         </Button>
                     )}
                     <Button
@@ -252,22 +247,22 @@ export default function FilePage({
                         className="w-full flex items-center gap-2 justify-center"
                     >
                         <CheckCircle className="w-4 h-4" />
-                        {file.checked ? 'Checked' : 'Mark as Checked'}
+                        {file.checked ? t('file.checked') : t('file.markChecked')}
                     </Button>
                 </div>
 
                 {/* References */}
                 <div className="bg-md-surface-container rounded-lg p-6 flex flex-col gap-4">
-                    <h3 className="font-medium">Referenced Papers</h3>
+                    <h3 className="font-medium">{t('file.referencedPapers')}</h3>
 
                     {references.length > 0 && (
                         <div className="flex flex-col gap-1.5 mt-1 mb-2">
                             <div className="flex items-center justify-end text-xs text-md-on-surface-variant">
                                 <span>
-                                    {references.filter(r => r.existsOnWeb && r.isAcademicSource === true).length} Valid •{' '}
-                                    {references.filter(r => r.existsOnWeb && r.isAcademicSource !== true).length} Non-academic •{' '}
-                                    {references.filter(r => r.existsOnWeb === false && r.fetchSuccess !== false).length} Not found •{' '}
-                                    {references.filter(r => r.fetchSuccess === false).length} Fetch failed
+                                    {references.filter(r => r.existsOnWeb && r.isAcademicSource === true).length} {t('file.valid')} •{' '}
+                                    {references.filter(r => r.existsOnWeb && r.isAcademicSource !== true).length} {t('file.nonAcademic')} •{' '}
+                                    {references.filter(r => r.existsOnWeb === false && r.fetchSuccess !== false).length} {t('file.notFoundLabel')} •{' '}
+                                    {references.filter(r => r.fetchSuccess === false).length} {t('file.fetchFailed')}
                                 </span>
                             </div>
                             <MultiProgressBar
@@ -286,24 +281,24 @@ export default function FilePage({
                     {extracting ? (
                         <div className="flex items-center gap-2 text-sm text-md-on-surface-variant">
                             <Loader2 className="w-4 h-4 animate-spin" />
-                            Analyzing paper...
+                            {t('file.analyzingPaper')}
                         </div>
                     ) : extractError ? (
                         <p className="text-sm text-md-error">{extractError}</p>
                     ) : references.length === 0 ? (
                         <p className="text-sm text-md-on-surface-variant">
-                            No references extracted yet. Click the button above to analyze.
+                            {t('file.noReferences')}
                         </p>
                     ) : (
                         <div className="space-y-4">
                             <div className="flex flex-col gap-3 p-3 bg-md-surface-container-high rounded-lg">
                                 <Checkbox
-                                    label="Only show not found"
+                                    label={t('file.onlyNotFound')}
                                     checked={showNotFoundOnly}
                                     onChange={() => { setShowNotFoundOnly(!showNotFoundOnly); setShowNonAcademicOnly(false); }}
                                 />
                                 <Checkbox
-                                    label="Only show non-academic"
+                                    label={t('file.onlyNonAcademic')}
                                     checked={showNonAcademicOnly}
                                     onChange={() => { setShowNonAcademicOnly(!showNonAcademicOnly); setShowNotFoundOnly(false); }}
                                 />
@@ -344,7 +339,7 @@ export default function FilePage({
                                                 </div>
                                             )}
                                             {isVerifying && (
-                                                <p className="text-xs text-md-on-surface-variant ml-6 mt-1">Verifying...</p>
+                                                <p className="text-xs text-md-on-surface-variant ml-6 mt-1">{t('file.verifying')}</p>
                                             )}
                                             {!isVerifying && ref.existsOnWeb !== undefined && ref.existsOnWeb !== null && (
                                                 <div className="ml-6 mt-2 flex flex-wrap gap-2">
@@ -352,8 +347,8 @@ export default function FilePage({
                                                         <SelectableStatusChip
                                                             value={false}
                                                             options={[
-                                                                { label: 'Fetch failed', value: false, color: 'warning' },
-                                                                { label: 'Fetch success', value: true, color: 'success' }
+                                                                { label: t('file.fetchFailed'), value: false, color: 'warning' },
+                                                                { label: t('file.fetchSuccess'), value: true, color: 'success' }
                                                             ]}
                                                             onChange={(newVal) => handleUpdateReference({ ...ref, fetchSuccess: newVal })}
                                                         />
@@ -362,8 +357,8 @@ export default function FilePage({
                                                             <SelectableStatusChip
                                                                 value={ref.existsOnWeb === true}
                                                                 options={[
-                                                                    { label: 'Exists on web', value: true, color: 'success' },
-                                                                    { label: 'Not found on web', value: false, color: 'error' }
+                                                                    { label: t('file.existsOnWeb'), value: true, color: 'success' },
+                                                                    { label: t('file.notFoundOnWeb'), value: false, color: 'error' }
                                                                 ]}
                                                                 onChange={(newVal) => handleUpdateReference({ ...ref, existsOnWeb: newVal })}
                                                             />
@@ -372,8 +367,8 @@ export default function FilePage({
                                                                     <SelectableStatusChip
                                                                         value={ref.isAcademicSource === true}
                                                                         options={[
-                                                                            { label: 'Academic', value: true, color: 'success' },
-                                                                            { label: 'Non-academic', value: false, color: 'warning' }
+                                                                            { label: t('file.academic'), value: true, color: 'success' },
+                                                                            { label: t('file.nonAcademic'), value: false, color: 'warning' }
                                                                         ]}
                                                                         onChange={(newVal) => handleUpdateReference({ ...ref, isAcademicSource: newVal })}
                                                                     />
@@ -409,7 +404,7 @@ export default function FilePage({
                                     return true;
                                 }).length === 0 && (
                                         <p className="text-sm text-md-on-surface-variant text-center py-4">
-                                            No references match the selected filters.
+                                            {t('file.noMatchFilters')}
                                         </p>
                                     )}
                             </div>

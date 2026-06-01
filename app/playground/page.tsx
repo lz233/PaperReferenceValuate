@@ -5,8 +5,10 @@ import { Button } from '@/components/button';
 import { Loader2, Send, RotateCcw } from 'lucide-react';
 import { sendMessage } from '@/lib/playground';
 import type { ChatMessage } from '@/lib/model';
+import { useTranslation } from '@/lib/i18n';
 
 export default function PlaygroundPage() {
+    const { t } = useTranslation();
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [input, setInput] = useState('');
     const [streaming, setStreaming] = useState(false);
@@ -59,10 +61,10 @@ export default function PlaygroundPage() {
     return (
         <div className="h-full flex flex-col">
             <div className="flex items-center justify-between mb-6">
-                <h1 className="text-4xl font-normal">Playground</h1>
+                <h1 className="text-4xl font-normal">{t('playground.title')}</h1>
                 <Button variant="secondary" onClick={handleReset} disabled={streaming || messages.length === 0}>
                     <RotateCcw className="w-4 h-4" />
-                    New Chat
+                    {t('playground.newChat')}
                 </Button>
             </div>
 
@@ -72,7 +74,7 @@ export default function PlaygroundPage() {
                 className="flex-1 overflow-y-auto rounded-lg border border-md-outline-variant bg-md-surface-container p-4 space-y-4 mb-4"
             >
                 {messages.length === 0 ? (
-                    <p className="text-sm text-md-on-surface-variant">Send a message to start.</p>
+                    <p className="text-sm text-md-on-surface-variant">{t('playground.emptyPrompt')}</p>
                 ) : (
                     messages.map((msg, i) => (
                         <div
@@ -80,7 +82,7 @@ export default function PlaygroundPage() {
                             className={`flex flex-col gap-1 ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                         >
                             <span className="text-xs text-md-on-surface-variant">
-                                {msg.role === 'user' ? 'You' : 'Assistant'}
+                                {msg.role === 'user' ? t('playground.you') : t('playground.assistant')}
                             </span>
                             <div
                                 className={`max-w-[80%] rounded-lg px-4 py-2 text-sm whitespace-pre-wrap wrap-break-word ${
@@ -105,7 +107,7 @@ export default function PlaygroundPage() {
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
+                    placeholder={t('playground.placeholder')}
                     rows={3}
                     className="flex-1 resize-none rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
                 />
@@ -116,4 +118,3 @@ export default function PlaygroundPage() {
         </div>
     );
 }
-

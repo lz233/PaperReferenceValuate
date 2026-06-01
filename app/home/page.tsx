@@ -8,6 +8,7 @@ import type { Task } from "@/lib/model";
 import { FolderOpen, Calendar, FileText, ArrowRight, RefreshCw } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { getLlmSettings } from "@/lib/settings";
+import { useTranslation } from "@/lib/i18n";
 
 interface ServiceStatus {
   name: string;
@@ -33,13 +34,8 @@ function getLatencyColor(latency: number | null, error: boolean): string {
   return 'bg-md-error';
 }
 
-function getLatencyText(latency: number | null, error: boolean): string {
-  if (error) return 'Unreachable';
-  if (latency === null) return 'Checking...';
-  return `${latency} ms`;
-}
-
 export default function HomePage() {
+  const { t } = useTranslation();
   const router = useRouter();
   const folderInputRef = useRef<HTMLInputElement>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -49,6 +45,12 @@ export default function HomePage() {
     { name: 'Jina AI', latency: null, error: false },
     { name: 'Exa AI', latency: null, error: false },
   ]);
+
+  const getLatencyText = useCallback((latency: number | null, error: boolean): string => {
+    if (error) return t('home.unreachable');
+    if (latency === null) return t('home.checking');
+    return `${latency} ms`;
+  }, [t]);
 
   const checkServices = useCallback(async () => {
     const llmSettings = getLlmSettings();
@@ -105,7 +107,7 @@ export default function HomePage() {
       );
 
       if (pdfFiles.length === 0) {
-        alert('No PDF files found in the selected folder');
+        alert(t('home.noPdfFiles'));
         setIsLoading(false);
         return;
       }
@@ -120,20 +122,20 @@ export default function HomePage() {
       router.push(`/task/${taskId}`);
     } catch (error) {
       console.error('Failed to create task:', error);
-      alert('Failed to create task. Please try again.');
+      alert(t('home.createFailed'));
       setIsLoading(false);
     }
   };
 
   return (
     <div className="">
-      <h1 className="text-4xl font-normal mb-8">Paper Reference Evaluate System</h1>
+      <h1 className="text-4xl font-normal mb-8">{t('home.title')}</h1>
       <Button 
         variant="primary" 
         onClick={handleAddTask}
         disabled={isLoading}
       >
-        {isLoading ? 'Processing...' : '+ Add New Task'}
+        {isLoading ? t('home.processing') : t('home.addTask')}
       </Button>
       
       {/* Hidden folder input */}
@@ -151,7 +153,7 @@ export default function HomePage() {
       {/* System Status */}
       <div className="mt-12">
         <div className="flex items-center gap-3 mb-4">
-          <h2 className="text-xl font-medium text-md-on-surface-variant">System Status</h2>
+          <h2 className="text-xl font-medium text-md-on-surface-variant">{t('home.systemStatus')}</h2>
           <button
             onClick={checkServices}
             className="p-1.5 rounded-lg hover:bg-md-surface-container-high transition-colors text-md-on-surface-variant"
@@ -181,7 +183,7 @@ export default function HomePage() {
       {/* Quick Start */}
       {latestTask && (
         <div className="mt-12">
-          <h2 className="text-xl font-medium mb-4 text-md-on-surface-variant">Quick Start</h2>
+          <h2 className="text-xl font-medium mb-4 text-md-on-surface-variant">{t('home.quickStart')}</h2>
           <div
             className="border border-md-outline-variant rounded-lg p-6 hover:bg-md-surface-container-low cursor-pointer transition-colors"
             onClick={() => router.push(`/task/${latestTask.id}`)}
@@ -198,7 +200,7 @@ export default function HomePage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <FileText className="w-4 h-4" />
-                      <span>{latestTask.fileIds.length} files</span>
+                      <span>{latestTask.fileIds.length} {t('common.files')}</span>
                     </div>
                   </div>
                 </div>
@@ -209,7 +211,7 @@ export default function HomePage() {
         </div>
       )}
 
-      <p className="mt-16 text-xs text-md-on-surface-variant/50 text-center">Pre-release version — for evaluation purposes only</p>
+      <p className="mt-16 text-xs text-md-on-surface-variant/50 text-center">{t('home.preRelease')}</p>
     </div>
   );
 }

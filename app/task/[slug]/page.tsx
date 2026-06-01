@@ -9,9 +9,11 @@ import { StatusChip } from '@/components/status-chip';
 import { useRouter } from 'next/navigation';
 import { formatDate, formatFileSize } from '@/lib/utils';
 import { extractReferences, extractTextFromPDF, verifyReferencesInBackground } from '@/lib/pdfParser';
+import { useTranslation } from '@/lib/i18n';
 
 export default function TaskPage({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = use(params);
+    const { t } = useTranslation();
     const router = useRouter();
     const [task, setTask] = useState<Task | null>(null);
     const [files, setFiles] = useState<FileData[]>([]);
@@ -99,7 +101,7 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
     if (loading) {
         return (
             <div className="">
-                <div className="text-md-on-surface-variant">Loading...</div>
+                <div className="text-md-on-surface-variant">{t('common.loading')}</div>
             </div>
         );
     }
@@ -107,9 +109,9 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
     if (!task) {
         return (
             <div className="">
-                <h1 className="text-4xl font-normal mb-8">Task Not Found</h1>
+                <h1 className="text-4xl font-normal mb-8">{t('task.notFound')}</h1>
                 <p className="text-md-on-surface-variant">
-                    The specified task could not be found.
+                    {t('task.notFoundDesc')}
                 </p>
             </div>
         );
@@ -122,17 +124,17 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
             </h1>
             <div className="flex items-center justify-between mb-8">
                 <p className="text-md-on-surface-variant">
-                    Created at: {formatDate(task.createdAt)} | Number of files: {files.length}
+                    {t('task.createdAt')}: {formatDate(task.createdAt)} | {t('task.fileCount')}: {files.length}
                 </p>
                 <div className="flex items-center gap-3">
                     {task.analyzed && !files.some(f => f.analysisStatus === 'failed') ? (
                         <span className="flex items-center gap-1.5 text-sm text-md-tertiary font-medium">
                             <CheckCircle className="w-4 h-4" />
-                            Analyzed
+                            {t('task.analyzed')}
                         </span>
                     ) : (
                         <span className="flex items-center gap-1.5 text-sm text-md-on-surface-variant">
-                            {analyzing ? `Analyzing ${analyzedCount}/${files.length}...` : 'Not fully analyzed yet'}
+                            {analyzing ? `${t('task.analyzing')} ${analyzedCount}/${files.length}...` : t('task.notFullyAnalyzed')}
                         </span>
                     )}
                     {(!task.analyzed || files.some(f => f.analysisStatus === 'failed')) && (
@@ -142,14 +144,14 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
                             onClick={handleStartAnalysis}
                         >
                             <PlayCircle className="w-4 h-4" />
-                            {analyzing ? 'Analyzing...' : 'Start Analysis'}
+                            {analyzing ? `${t('task.analyzing')}...` : t('task.startAnalysis')}
                         </Button>
                     )}
                 </div>
             </div>
 
             {files.length === 0 ? (
-                <p className="text-md-on-surface-variant">No files in this task.</p>
+                <p className="text-md-on-surface-variant">{t('task.noFiles')}</p>
             ) : (
                 <div className="space-y-4">
                     {files.map((file) => {
@@ -181,10 +183,10 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
                                 </div>
                                 <div className="flex items-center gap-4">
                                     <StatusChip 
-                                        label={file.analysisStatus === 'success' ? 'Analyzed' : file.analysisStatus === 'failed' ? 'Failed' : 'Pending'} 
+                                        label={file.analysisStatus === 'success' ? t('task.analyzed') : file.analysisStatus === 'failed' ? t('task.failed') : t('task.pending')} 
                                         color={file.analysisStatus === 'success' ? 'success' : file.analysisStatus === 'failed' ? 'error' : 'gray'} 
                                     />
-                                    {file.checked && <StatusChip label="Checked" color="success" />}
+                                    {file.checked && <StatusChip label={t('task.checked')} color="success" />}
                                     {(() => {
                                         if (file.analysisStatus !== 'success' || !file.references) return null;
                                         const notFound = file.references.filter(r => r.existsOnWeb === false && r.fetchSuccess !== false).length;
@@ -192,9 +194,9 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
                                         const fetchFailed = file.references.filter(r => r.fetchSuccess === false).length;
                                         return (
                                             <>
-                                                {fetchFailed > 0 && <StatusChip label={`${fetchFailed} fetch failed`} color="warning" />}
-                                                {notFound > 0 && <StatusChip label={`${notFound} not found`} color="error" />}
-                                                {nonAcademic > 0 && <StatusChip label={`${nonAcademic} non-academic`} color="warning" />}
+                                                {fetchFailed > 0 && <StatusChip label={`${fetchFailed} ${t('task.fetchFailed')}`} color="warning" />}
+                                                {notFound > 0 && <StatusChip label={`${notFound} ${t('task.notFoundLabel')}`} color="error" />}
+                                                {nonAcademic > 0 && <StatusChip label={`${nonAcademic} ${t('task.nonAcademic')}`} color="warning" />}
                                             </>
                                         );
                                     })()}
@@ -207,7 +209,7 @@ export default function TaskPage({ params }: { params: Promise<{ slug: string }>
                                         className=""
                                     >
                                         <Download className="w-4 h-4" />
-                                        Download
+                                        {t('common.download')}
                                     </Button>
                                 </div>
                             </div>

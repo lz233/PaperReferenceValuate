@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { Button } from '@/components/button';
 import { getLlmSettings, saveLlmSettings, getDebugMode, setDebugMode, getJinaApiKey, saveJinaApiKey, getExaApiKey, saveExaApiKey, getVerifyConcurrency, setVerifyConcurrency, getServiceProvider, setServiceProvider, SERVICE_PROVIDERS, getShowFoundComments, setShowFoundComments, getAccessCode, saveAccessCode } from '@/lib/settings';
+import { useTranslation } from '@/lib/i18n';
 import type { LlmSettings } from '@/lib/model';
 import type { ServiceProvider } from '@/lib/settings';
 import { ExternalLink, Github } from 'lucide-react';
 
 export default function SettingsPage() {
+  const { t, locale, setLocale } = useTranslation();
   const [settings, setSettings] = useState<LlmSettings>(() => getLlmSettings());
   const [debug, setDebug] = useState(() => getDebugMode());
   const [concurrency, setConcurrency] = useState(() => getVerifyConcurrency());
@@ -49,33 +51,33 @@ export default function SettingsPage() {
     setSaving(true);
     const saved = saveLlmSettings(settings);
     setSettings(saved);
-    setMessage('Saved');
+    setMessage(t('common.saved'));
     setSaving(false);
   };
 
   const handleReset = () => {
     const reset = saveLlmSettings({ baseURL: '', apiKey: '', extractModel: '', analyzeModel: '' });
     setSettings(reset);
-    setMessage('Reset to server defaults');
+    setMessage(t('settings.resetToServerDefault'));
   };
 
   return (
     <div>
-      <h1 className="text-4xl font-normal mb-8">Settings</h1>
+      <h1 className="text-4xl font-normal mb-8">{t('settings.title')}</h1>
 
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl mb-4">
-        <h2 className="text-xl font-medium">General</h2>
+        <h2 className="text-xl font-medium">{t('settings.general')}</h2>
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">Access Code</p>
-            <p className="text-xs text-md-on-surface-variant">Enter the access code provided by the administrator.</p>
+            <p className="text-sm font-medium">{t('settings.accessCode')}</p>
+            <p className="text-xs text-md-on-surface-variant">{t('settings.accessCodeDesc')}</p>
           </div>
           <input
             type="password"
             value={accessCode}
             onChange={(e) => { setAccessCodeState(e.target.value); saveAccessCode(e.target.value); }}
-            placeholder="Enter access code"
+            placeholder={t('settings.accessCodePlaceholder')}
             className="w-48 rounded-lg border border-md-outline-variant bg-md-surface px-3 py-1.5 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
           />
         </div>
@@ -84,8 +86,25 @@ export default function SettingsPage() {
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">Service Provider</p>
-            <p className="text-xs text-md-on-surface-variant">Web search and page fetching service used for reference verification.</p>
+            <p className="text-sm font-medium">{t('settings.language')}</p>
+            <p className="text-xs text-md-on-surface-variant">{t('settings.languageDesc')}</p>
+          </div>
+          <select
+            value={locale}
+            onChange={(e) => setLocale(e.target.value as 'en' | 'zh')}
+            className="rounded-lg border border-md-outline-variant bg-md-surface px-3 py-1.5 text-sm text-md-on-surface focus:outline-none focus:border-md-primary cursor-pointer"
+          >
+            <option value="en">English</option>
+            <option value="zh">中文</option>
+          </select>
+        </div>
+
+        <hr className="border-md-outline-variant/30" />
+
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">{t('settings.serviceProvider')}</p>
+            <p className="text-xs text-md-on-surface-variant">{t('settings.serviceProviderDesc')}</p>
           </div>
           <select
             value={provider}
@@ -102,8 +121,8 @@ export default function SettingsPage() {
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">Verification Concurrency</p>
-            <p className="text-xs text-md-on-surface-variant">Number of references to verify simultaneously via web requests or DOI lookup.</p>
+            <p className="text-sm font-medium">{t('settings.concurrency')}</p>
+            <p className="text-xs text-md-on-surface-variant">{t('settings.concurrencyDesc')}</p>
           </div>
           <input
             type="number"
@@ -119,8 +138,8 @@ export default function SettingsPage() {
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">Show Comments for Found References</p>
-            <p className="text-xs text-md-on-surface-variant">Display verification comments even when a reference is confirmed to exist online.</p>
+            <p className="text-sm font-medium">{t('settings.showFoundComments')}</p>
+            <p className="text-xs text-md-on-surface-variant">{t('settings.showFoundCommentsDesc')}</p>
           </div>
           <button
             role="switch"
@@ -146,8 +165,8 @@ export default function SettingsPage() {
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">Debug</p>
-            <p className="text-xs text-md-on-surface-variant">Print extra information to the browser console.</p>
+            <p className="text-sm font-medium">{t('settings.debug')}</p>
+            <p className="text-xs text-md-on-surface-variant">{t('settings.debugDesc')}</p>
           </div>
           <button
             role="switch"
@@ -167,9 +186,9 @@ export default function SettingsPage() {
       </div>
 
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl">
-        <h2 className="text-xl font-medium">LLM Configuration</h2>
+        <h2 className="text-xl font-medium">{t('settings.llm')}</h2>
         <p className="text-sm text-md-on-surface-variant">
-          Override the default LLM endpoint and model. Leave empty to use server defaults. Get your API key from{' '}
+          {t('settings.llmDesc')}{' '}
           <a
             href="https://ollama.com/signin"
             target="_blank"
@@ -183,45 +202,45 @@ export default function SettingsPage() {
 
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-sm text-md-on-surface-variant">Endpoint URL</label>
+            <label className="text-sm text-md-on-surface-variant">{t('settings.llmEndpoint')}</label>
             <input
               type="text"
               value={settings.baseURL}
               onChange={(e) => handleChange('baseURL', e.target.value)}
-              placeholder="Server default"
+              placeholder={t('settings.serverDefault')}
               className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-sm text-md-on-surface-variant">API Key</label>
+            <label className="text-sm text-md-on-surface-variant">{t('settings.llmApiKey')}</label>
             <input
               type="text"
               value={settings.apiKey}
               onChange={(e) => handleChange('apiKey', e.target.value)}
-              placeholder="Server default"
+              placeholder={t('settings.serverDefault')}
               className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-sm text-md-on-surface-variant">Extraction Model (Used for parsing PDF structure)</label>
+            <label className="text-sm text-md-on-surface-variant">{t('settings.llmExtractModel')}</label>
             <input
               type="text"
               value={settings.extractModel}
               onChange={(e) => handleChange('extractModel', e.target.value)}
-              placeholder="Server default"
+              placeholder={t('settings.serverDefault')}
               className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-sm text-md-on-surface-variant">Analysis Model (Used for reference existence verification)</label>
+            <label className="text-sm text-md-on-surface-variant">{t('settings.llmAnalyzeModel')}</label>
             <input
               type="text"
               value={settings.analyzeModel}
               onChange={(e) => handleChange('analyzeModel', e.target.value)}
-              placeholder="Server default"
+              placeholder={t('settings.serverDefault')}
               className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
             />
           </div>
@@ -229,19 +248,19 @@ export default function SettingsPage() {
 
         <div className="flex items-center gap-3">
           <Button variant="primary" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving...' : 'Save'}
+            {saving ? t('settings.saving') : t('common.save')}
           </Button>
           <Button variant="secondary" onClick={handleReset}>
-            Reset Defaults
+            {t('settings.resetServerDefaults')}
           </Button>
           {message && <span className="text-sm text-md-tertiary">{message}</span>}
         </div>
       </div>
 
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl mt-4">
-        <h2 className="text-xl font-medium">Jina AI</h2>
+        <h2 className="text-xl font-medium">{t('settings.jina')}</h2>
         <p className="text-sm text-md-on-surface-variant">
-          Override the Jina Reader API key. Leave empty to use server default. Get your API key from{' '}
+          {t('settings.jinaDesc')}{' '}
           <a
             href="https://jina.ai/api-dashboard?login=true"
             target="_blank"
@@ -254,31 +273,31 @@ export default function SettingsPage() {
         </p>
 
         <div className="space-y-1.5">
-          <label className="text-sm text-md-on-surface-variant">API Key</label>
+          <label className="text-sm text-md-on-surface-variant">{t('settings.llmApiKey')}</label>
           <input
             type="text"
             value={jinaKey}
             onChange={(e) => { setJinaKey(e.target.value); setJinaMessage(''); }}
-            placeholder="Server default"
+            placeholder={t('settings.serverDefault')}
             className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
           />
         </div>
 
         <div className="flex items-center gap-3">
-          <Button variant="primary" onClick={() => { const saved = saveJinaApiKey(jinaKey); setJinaKey(saved); setJinaMessage('Saved'); }}>
-            Save
+          <Button variant="primary" onClick={() => { const saved = saveJinaApiKey(jinaKey); setJinaKey(saved); setJinaMessage(t('common.saved')); }}>
+            {t('common.save')}
           </Button>
-          <Button variant="secondary" onClick={() => { const reset = saveJinaApiKey(''); setJinaKey(reset); setJinaMessage('Reset to server default'); }}>
-            Reset
+          <Button variant="secondary" onClick={() => { const reset = saveJinaApiKey(''); setJinaKey(reset); setJinaMessage(t('settings.resetToServerDefault')); }}>
+            {t('common.reset')}
           </Button>
           {jinaMessage && <span className="text-sm text-md-tertiary">{jinaMessage}</span>}
         </div>
       </div>
 
       <div className="bg-md-surface-container rounded-lg p-6 space-y-5 border border-md-outline-variant max-w-2xl mt-4">
-        <h2 className="text-xl font-medium">Exa AI</h2>
+        <h2 className="text-xl font-medium">{t('settings.exa')}</h2>
         <p className="text-sm text-md-on-surface-variant">
-          Override the Exa API key. Leave empty to use server default. Get your API key from{' '}
+          {t('settings.exaDesc')}{' '}
           <a
             href="https://dashboard.exa.ai/api-keys"
             target="_blank"
@@ -291,31 +310,31 @@ export default function SettingsPage() {
         </p>
 
         <div className="space-y-1.5">
-          <label className="text-sm text-md-on-surface-variant">API Key</label>
+          <label className="text-sm text-md-on-surface-variant">{t('settings.llmApiKey')}</label>
           <input
             type="text"
             value={exaKey}
             onChange={(e) => { setExaKey(e.target.value); setExaMessage(''); }}
-            placeholder="Server default"
+            placeholder={t('settings.serverDefault')}
             className="w-full rounded-lg border border-md-outline-variant bg-md-surface px-3 py-2 text-sm text-md-on-surface focus:outline-none focus:border-md-primary"
           />
         </div>
 
         <div className="flex items-center gap-3">
-          <Button variant="primary" onClick={() => { const saved = saveExaApiKey(exaKey); setExaKey(saved); setExaMessage('Saved'); }}>
-            Save
+          <Button variant="primary" onClick={() => { const saved = saveExaApiKey(exaKey); setExaKey(saved); setExaMessage(t('common.saved')); }}>
+            {t('common.save')}
           </Button>
-          <Button variant="secondary" onClick={() => { const reset = saveExaApiKey(''); setExaKey(reset); setExaMessage('Reset to server default'); }}>
-            Reset
+          <Button variant="secondary" onClick={() => { const reset = saveExaApiKey(''); setExaKey(reset); setExaMessage(t('settings.resetToServerDefault')); }}>
+            {t('common.reset')}
           </Button>
           {exaMessage && <span className="text-sm text-md-tertiary">{exaMessage}</span>}
         </div>
       </div>
 
       <div className="bg-md-surface-container rounded-lg p-6 space-y-3 border border-md-outline-variant max-w-2xl mt-4">
-        <h2 className="text-xl font-medium">About</h2>
+        <h2 className="text-xl font-medium">{t('settings.about')}</h2>
         <p className="text-sm text-md-on-surface-variant">
-          Paper Reference Valuate is an open-source project for evaluating the validity of academic paper references.
+          {t('settings.aboutDesc')}
         </p>
         <a
           href="https://github.com/lz233/PaperReferenceValuate"
@@ -323,7 +342,7 @@ export default function SettingsPage() {
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 text-sm text-md-primary hover:underline"
         >
-          <Github className="w-4 h-4" /> GitHub Repository <ExternalLink className="w-3.5 h-3.5" />
+          <Github className="w-4 h-4" /> {t('settings.githubRepo')} <ExternalLink className="w-3.5 h-3.5" />
         </a>
       </div>
     </div>
