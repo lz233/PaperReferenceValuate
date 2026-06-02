@@ -144,7 +144,7 @@ const translations: Record<string, Record<Locale, string>> = {
     'settings.llmAnalyzeModel': { en: 'Analysis Model (Used for reference existence verification)', zh: '分析模型（用于引用存在性验证）' },
     'settings.serverDefault': { en: 'Server default', zh: '服务器默认' },
     'settings.saving': { en: 'Saving...', zh: '保存中...' },
-    'settings.resetServerDefaults': { en: 'Reset Defaults', zh: '恢复默认' },
+    'settings.resetServerDefaults': { en: 'Reset', zh: '恢复默认' },
     'settings.resetToServerDefault': { en: 'Reset to server defaults', zh: '已恢复为服务器默认设置' },
 
     'settings.jina': { en: 'Jina AI', zh: 'Jina AI' },

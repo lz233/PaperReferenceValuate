@@ -288,7 +288,7 @@ export default function SettingsPage() {
             {t('common.save')}
           </Button>
           <Button variant="secondary" onClick={() => { const reset = saveJinaApiKey(''); setJinaKey(reset); setJinaMessage(t('settings.resetToServerDefault')); }}>
-            {t('common.reset')}
+            {t('settings.resetServerDefaults')}
           </Button>
           {jinaMessage && <span className="text-sm text-md-tertiary">{jinaMessage}</span>}
         </div>
@@ -325,7 +325,7 @@ export default function SettingsPage() {
             {t('common.save')}
           </Button>
           <Button variant="secondary" onClick={() => { const reset = saveExaApiKey(''); setExaKey(reset); setExaMessage(t('settings.resetToServerDefault')); }}>
-            {t('common.reset')}
+            {t('settings.resetServerDefaults')}
           </Button>
           {exaMessage && <span className="text-sm text-md-tertiary">{exaMessage}</span>}
         </div>
