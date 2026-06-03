@@ -1,17 +1,21 @@
-# Paper Reference Evaluate (Electron + Next.js)
+# Paper Reference Valuate
 
-This project now runs as a desktop app using Electron, with Next.js as the renderer.
+An open-source project for evaluating the validity of academic paper references.
 
 ## Prerequisites
 
 - Node.js 20+
 - pnpm 9+
 
-## Install
+## Setup
+
+1. Install dependencies:
 
 ```bash
 pnpm install
 ```
+
+2. Copy `.env.example` to `.env.local` and add your access code and default configurations (optional).
 
 ## Development
 
@@ -19,43 +23,18 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` will:
+Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-- start Next.js dev server at `http://localhost:3000`
-- wait for the port to be ready
-- launch Electron and load the app in a desktop window
-
-## Production Mode (Local)
+## Production Build
 
 ```bash
 pnpm build
 pnpm start
 ```
 
-`pnpm start` runs `next start` and Electron together, so you can test desktop behavior against a production Next.js build.
+## Features
 
-## Scripts
-
-- `pnpm dev`: run Next.js + Electron in development mode
-- `pnpm build`: build Next.js
-- `pnpm start`: run production Next.js server + Electron
-- `pnpm dist`: build distributables for current platform
-- `pnpm dist:mac`: build macOS `.dmg`
-- `pnpm dist:win`: build Windows `NSIS` installer
-- `pnpm lint`: run ESLint
-
-## Build Installers
-
-Use Electron Builder to generate installer packages:
-
-```bash
-pnpm dist:mac
-pnpm dist:win
-```
-
-Output artifacts are written to the `release/` directory.
-
-Notes:
-
-- `dist:mac` must run on macOS to produce signed mac artifacts.
-- `dist:win` can require additional tooling (for example Wine) when cross-building on macOS.
+- **Upload PDFs**: Extract text and parse academic references from the document.
+- **Reference Verification**: Check the existence of references across academic databases and the web using Jina AI and Exa AI search tools.
+- **Multi-language Support**: English and Chinese interfaces.
+- **Access Control**: Secure your site using a custom access code.
